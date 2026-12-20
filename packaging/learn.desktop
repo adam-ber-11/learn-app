@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Learn
+GenericName=Study sessions
+Comment=TOML courses, spaced repetition, adaptive review
+Keywords=study;flashcards;spaced repetition;quiz;education;
+Exec=learn
+Icon=learn
+Terminal=false
+Categories=Education;
+StartupNotify=true
+StartupWMClass=learn

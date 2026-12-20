@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- learn app icon — brand teal (#0E7C6B, LIGHT accent) with the warm
+     paper cream of the default theme; open book with a checked answer.
+     Strokes are deliberately bold (heavy check, two thick ruled lines):
+     the icon doubles as the 26pt in-app header mark and must stay
+     legible when minified. Regenerate the PNG master with
+     `ksvgtopng 512 512 learn.svg learn.png` (or rsvg-convert).
+     Master asset: packaging/learn.png and the hicolor icons are derived
+     from this file. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17A38A"/>
+      <stop offset="0.55" stop-color="#0E7C6B"/>
+      <stop offset="1" stop-color="#0A5A4C"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FBF8EE"/>
+      <stop offset="1" stop-color="#EDE6D3"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="plate">
+      <rect x="24" y="24" width="464" height="464" rx="104"/>
+    </clipPath>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#06352C" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- rounded plate -->
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#bg)"/>
+  <!-- soft sheen across the top of the plate -->
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#sheen)" clip-path="url(#plate)"/>
+
+  <!-- open book -->
+  <g transform="translate(256 270) scale(1.22) translate(-256 -270)">
+  <g filter="url(#drop)">
+    <path d="M 256 228 C 220 204 164 192 100 202 L 100 322 C 164 312 220 324 256 348 Z" fill="url(#page)"/>
+    <path d="M 256 228 C 292 204 348 192 412 202 L 412 322 C 348 312 292 324 256 348 Z" fill="url(#page)"/>
+  </g>
+  <!-- gutter -->
+  <path d="M 256 232 L 256 344" stroke="#0A5A4C" stroke-width="10" stroke-linecap="round" opacity="0.85"/>
+  <!-- ruled text lines (left page): two bold lines survive minification -->
+  <g stroke="#0B6152" stroke-width="14" stroke-linecap="round" fill="none" opacity="0.5">
+    <path d="M 226 258 Q 178 246 132 252"/>
+    <path d="M 226 288 Q 178 276 132 282"/>
+  </g>
+  <!-- checked answer (right page): bold check -->
+  <path d="M 288 282 L 318 314 L 382 234" stroke="#0B6152" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+</svg>

@@ -1,0 +1,2 @@
+db = "data/learn_app.db"
+courses_dir = "courses"

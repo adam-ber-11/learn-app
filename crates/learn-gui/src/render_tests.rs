@@ -1,0 +1,1666 @@
+//! Headless render tests (M6b/M6c): drive the real [`LearnApp`] through
+//! every screen with `egui_kittest` (wgpu backend) and compare the frames
+//! against the committed PNG baselines under `tests/snapshots/`. These catch
+//! layout/render regressions (not just panics) without a display; rerun
+//! with `LEARN_SNAPSHOTS=overwrite` to rebaseline after an intended change.
+
+use std::path::Path;
+
+use eframe::egui;
+use egui_kittest::{Harness, kittest::Queryable};
+
+use learn_core::engine::session::{Engine, NextUp};
+use learn_core::grading::UserAnswer;
+use learn_core::loader;
+use learn_core::model::course::{Course, ExerciseKind};
+use learn_core::model::progress::Rating;
+
+use crate::app::{CycleFeedback, ExerciseUi, LearnApp, Phase, Screen};
+use crate::screens::courses::{MergeDialog, RemoveDialog, RenameDialog};
+use crate::theme::ThemeId;
+
+/// A lessons row's "Read" button: identified by its glyph + two spaces +
+/// "Read" — the nav item carries a *different* glyph and three spaces, so
+/// the needle never matches it.
+fn click_read_button(harness: &mut Harness<LearnApp>) {
+    let needle = format!("{}  Read", egui_phosphor::regular::BOOK_OPEN_TEXT);
+    harness
+        .query_all_by_label_contains(&needle)
+        .next()
+        .expect("a Read button")
+        .click();
+}
+
+/// The count of lessons-row "Read" buttons on screen (same needle as
+/// [`click_read_button`]).
+fn read_button_count(harness: &Harness<LearnApp>) -> usize {
+    let needle = format!("{}  Read", egui_phosphor::regular::BOOK_OPEN_TEXT);
+    harness.query_all_by_label_contains(&needle).count()
+}
+
+fn fixture_courses() -> Vec<Course> {
+    ["math.toml", "english.toml"]
+        .iter()
+        .map(|f| {
+            loader::load_file(
+                &Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../courses")
+                    .join(f),
+            )
+            .expect("fixture course")
+        })
+        .collect()
+}
+
+fn temp_db(tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("learn_render_{tag}_{}.db", uuid::Uuid::new_v4()))
+}
+
+/// The courses directory for render tests: the tests never add/remove
+/// files (only the dialogs read it) — the system temp dir is fine.
+fn temp_courses_dir() -> std::path::PathBuf {
+    std::env::temp_dir()
+}
+
+/// One plausible answer per kind (grading correctness is irrelevant here —
+/// the dashboard just needs a varied attempt log).
+fn seed_answer(next: &NextUp) -> UserAnswer {
+    match &next.exercise.kind {
+        ExerciseKind::MultipleChoice { .. } => UserAnswer::Choice(0),
+        ExerciseKind::MultiSelect { .. } => UserAnswer::Choices(vec![0]),
+        ExerciseKind::TrueFalse { answer } => UserAnswer::Bool(*answer),
+        ExerciseKind::Numeric { answer, .. } => UserAnswer::Number(*answer),
+        ExerciseKind::FillBlank { slots } => UserAnswer::Texts(
+            slots
+                .iter()
+                .map(|s| s.answers.first().cloned().unwrap_or_default())
+                .collect(),
+        ),
+        ExerciseKind::FreeText { answers, .. } => UserAnswer::Texts(answers.clone()),
+        ExerciseKind::Order { items, .. } => UserAnswer::Order(items.clone()),
+        ExerciseKind::Match { pairs } => {
+            UserAnswer::Match(pairs.iter().map(|p| p.right.clone()).collect())
+        }
+        ExerciseKind::Flashcard { .. } => UserAnswer::SelfGrade(Rating::Good),
+    }
+}
+
+/// Play short sessions across several calendar days so the Progress screen
+/// has heatmap cells, streaks and forecast bars to draw.
+fn seed(courses: &[Course], db: &Path) {
+    use chrono::{TimeZone, Utc};
+    let mut engine = Engine::new(courses.to_vec(), Some(db))
+        .expect("engine")
+        .with_seed(11);
+    let base = Utc.with_ymd_and_hms(2026, 12, 5, 9, 0, 0).unwrap();
+    for day in 0..10i64 {
+        engine.set_now(base + chrono::Duration::days(day));
+        engine.begin_session().expect("begin session");
+        let plays = 2 + (day % 3) as usize;
+        for _ in 0..plays {
+            match engine.next().expect("next") {
+                Some(next) => {
+                    let answer = seed_answer(&next);
+                    let _ = engine.submit(&answer, day % 4 == 0); // occasional hint
+                }
+                None => break,
+            }
+        }
+        // Sessions last a few minutes, so History's Duration column shows
+        // real durations rather than 0s.
+        engine.set_now(base + chrono::Duration::days(day) + chrono::Duration::minutes(3));
+        engine.end_session().expect("end session");
+    }
+
+    // Rename the (random UUID) session ids to deterministic ones: the
+    // History table renders the first 8 characters, so random ids made the
+    // snapshot comparison differ on every run.
+    let conn = rusqlite::Connection::open(db).expect("reopen seed db");
+    // The rename swaps ids on two tables; with the FK check off the
+    // intermediate dangling state is fine.
+    conn.pragma_update(None, "foreign_keys", "OFF")
+        .expect("fk off");
+    let mut stmt = conn
+        .prepare("SELECT id FROM sessions ORDER BY started_at, id")
+        .expect("select sessions");
+    let ids: Vec<String> = stmt
+        .query_map([], |r| r.get(0))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("ids");
+    for (i, old) in ids.iter().enumerate() {
+        let new = format!("seed{i:04}-0000-4000-8000-000000000000");
+        conn.execute(
+            "UPDATE sessions SET id = ?2 WHERE id = ?1",
+            rusqlite::params![old, new],
+        )
+        .expect("rename session");
+        conn.execute(
+            "UPDATE attempts SET session_id = ?2 WHERE session_id = ?1",
+            rusqlite::params![old, new],
+        )
+        .expect("rename attempts");
+    }
+}
+
+/// Render one frame of `harness` and compare it against the committed
+/// baseline under `tests/snapshots/`:
+///
+/// - missing baseline or `LEARN_SNAPSHOTS=overwrite` ⇒ (re)write it;
+/// - otherwise the frame must match within a small pixel tolerance
+///   (identical size, ≤ 0.5% differing pixels) — a real layout regression
+///   fails the test instead of silently rewriting history.
+fn snapshot(harness: &mut Harness<LearnApp>, name: &str) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
+    std::fs::create_dir_all(&dir).expect("snapshots dir");
+    harness.step();
+    // egui snapshots the style at pass start, so a theme flip applied
+    // mid-pass only shows on the *next* pass — step once more so the
+    // captured frame is settled.
+    harness.step();
+    let img = harness.render().expect("headless render");
+    assert!(
+        img.width() > 100 && img.height() > 100,
+        "{name}: rendered too small"
+    );
+
+    let path = dir.join(format!("{name}.png"));
+    let overwrite = std::env::var("LEARN_SNAPSHOTS").is_ok_and(|v| v == "overwrite");
+    if overwrite || !path.exists() {
+        img.save(&path).expect("save snapshot");
+        return;
+    }
+
+    let (expected_px, width, height) =
+        read_png(&path).unwrap_or_else(|e| panic!("reading baseline `{}`: {e}", path.display()));
+    assert_eq!(
+        (width, height),
+        (img.width(), img.height()),
+        "{name}: frame size changed — rerun with LEARN_SNAPSHOTS=overwrite \
+         if this is intended"
+    );
+    let got_px: Vec<[u8; 4]> = img.pixels().map(|p| p.0).collect();
+    let diff = expected_px
+        .chunks(4)
+        .zip(&got_px)
+        .filter(|(want, got)| *want != **got)
+        .count();
+    let tolerance = (width as usize * height as usize) / 200; // ≤ 0.5% of pixels
+    assert!(
+        diff <= tolerance,
+        "{name}: {diff} px differ from the baseline (tolerance {tolerance}) — \
+         rerun with LEARN_SNAPSHOTS=overwrite if this is intended"
+    );
+}
+
+/// Decode a committed snapshot PNG into raw RGBA bytes + dimensions.
+fn read_png(path: &Path) -> Result<(Vec<u8>, u32, u32), String> {
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut reader = png::Decoder::new(std::io::BufReader::new(file))
+        .read_info()
+        .map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; reader
+        .output_buffer_size()
+        .ok_or("png decoder reported no output buffer")?];
+    let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+        return Err(format!("unexpected png color type {:?}", info.color_type));
+    }
+    Ok((buf, info.width, info.height))
+}
+
+#[test]
+fn renders_every_screen_in_the_default_theme() {
+    let courses = fixture_courses();
+    let db = temp_db("screens");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        // The header's theme ComboBox carries no accessible name of its own.
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    // Study picker (the launch screen).
+    snapshot(&mut harness, "exercise-picker-light");
+
+    // A live exercise card: `start_session` *returns* the first phase —
+    // the picker path installs it; do the same here. The seed pins the
+    // presentation shuffles so the frame is reproducible.
+    harness.state_mut().screen = Screen::Exercise;
+    harness.state_mut().session_seed = Some(1);
+    let phase = harness.state_mut().start_session().expect("start session");
+    harness.state_mut().phase = phase;
+    snapshot(&mut harness, "exercise-card-light");
+
+    // Dashboard: cards + heatmap + streaks + forecast.
+    harness.state_mut().screen = Screen::Progress;
+    snapshot(&mut harness, "progress-light");
+
+    // Scroll down so the due-forecast bar chart is visible (its X-axis
+    // labels are clamped into the allocation — wide labels like "overdue"
+    // must not bleed past the card edge).
+    harness.hover_at(egui::pos2(700.0, 400.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -300.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    snapshot(&mut harness, "progress-scrolled-light");
+    // Scroll back so the remaining screenshots aren't offset.
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 300.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+
+    // Course browser with every course expanded via the "Expand all"
+    // button (exercises the multi-expand path), then collapsed again.
+    harness.state_mut().screen = Screen::Courses;
+    harness.step(); // render the Courses screen so its nodes exist
+    harness.get_by_label_contains("Expand all").click();
+    harness.step();
+    assert_eq!(
+        harness.state().expanded_courses.len(),
+        2,
+        "Expand all opens every match"
+    );
+    snapshot(&mut harness, "courses-light");
+    harness.get_by_label_contains("Collapse all").click();
+    harness.step();
+    assert!(
+        harness.state().expanded_courses.is_empty(),
+        "Collapse all clears every course"
+    );
+
+    // Session history.
+    harness.state_mut().screen = Screen::History;
+    snapshot(&mut harness, "history-light");
+
+    // Settings.
+    harness.state_mut().screen = Screen::Settings;
+    snapshot(&mut harness, "settings-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+#[test]
+fn renders_the_alternative_themes() {
+    let courses = fixture_courses();
+    let db = temp_db("themes");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    for id in ThemeId::ALL.into_iter().filter(|id| *id != ThemeId::Light) {
+        harness.state_mut().screen = Screen::Progress;
+        // Re-point the preference and force a re-apply on the next frame.
+        let state = harness.state_mut();
+        state.theme_pref = id.name().to_string();
+        state.theme = id;
+        state.palette = id.palette();
+        state.theme_applied = false;
+        snapshot(&mut harness, &format!("progress-{}", id.name()));
+    }
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The history table must stay usable in a small window — the columns
+/// scroll instead of squeezing into each other.
+#[test]
+fn renders_the_history_table_in_a_narrow_window() {
+    let courses = fixture_courses();
+    let db = temp_db("narrow");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::History;
+    harness.set_size(egui::vec2(560.0, 480.0));
+    harness.step();
+    snapshot(&mut harness, "history-narrow");
+
+    harness.set_size(egui::vec2(380.0, 420.0));
+    harness.step();
+    snapshot(&mut harness, "history-tiny");
+
+    // Wheel-scroll sideways: the trailing columns (Id + actions) must be
+    // reachable in a small window (negative x reveals the right edge).
+    harness.hover_at(egui::pos2(280.0, 300.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(-200.0, 0.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    snapshot(&mut harness, "history-tiny-scrolled");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The Progress page must stay usable in a small window: the bottom row
+/// (streaks + upcoming reviews) stacks vertically instead of squeezing
+/// the forecast card into the leftover pixels, and the heatmap window
+/// shrinks to fit its card.
+#[test]
+fn renders_the_progress_page_in_a_narrow_window() {
+    let courses = fixture_courses();
+    let db = temp_db("progress-narrow");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Progress;
+    harness.set_size(egui::vec2(560.0, 480.0));
+    harness.step();
+    // Wheel down so the stacked bottom row is the visible part.
+    harness.hover_at(egui::pos2(300.0, 300.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -300.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    snapshot(&mut harness, "progress-narrow");
+
+    harness.set_size(egui::vec2(380.0, 420.0));
+    snapshot(&mut harness, "progress-tiny");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Wide window: the forecast chart's slots stretch across the full card
+/// (bars stay capped, gaps grow) — the chart must fill the card instead
+/// of leaving dead margin on the right.
+#[test]
+fn renders_the_progress_page_in_a_wide_window() {
+    let courses = fixture_courses();
+    let db = temp_db("progress-wide");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1600.0, 900.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Progress;
+    // Scroll so the forecast chart (the part with the dead-margin risk)
+    // is the visible part.
+    harness.hover_at(egui::pos2(800.0, 500.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -300.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    snapshot(&mut harness, "progress-wide");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The summary screen must have a way out: "New session" returns to the
+/// course picker. Regression — `done()` used to reset `self.phase` in place,
+/// but the `Phase::Done` it *returned* was assigned over it by
+/// `exercise_screen`, so the screen re-asserted itself every frame.
+#[test]
+fn new_session_leaves_the_summary_screen() {
+    let courses = fixture_courses();
+    let db = temp_db("done");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().phase = Phase::Done {
+        attempts: 7,
+        correct: 5,
+    };
+    // Visual record: the 3×3 summary grid (attempts/correct/accuracy,
+    // time/hints/streak, grade breakdown/new-vs-reviewed/most-missed)
+    // renders without overflow.
+    snapshot(&mut harness, "exercise-done-light");
+
+    harness.get_by_label_contains("New session").click();
+    harness.step();
+    assert!(
+        matches!(harness.state().phase, Phase::Picking),
+        "New session must return to the picker, got {:?}",
+        harness.state().phase
+    );
+
+    // A session that served nothing (e.g. "Exercise" on a finished course)
+    // explains itself instead of showing a row of zeros.
+    harness.state_mut().phase = Phase::Done {
+        attempts: 0,
+        correct: 0,
+    };
+    snapshot(&mut harness, "exercise-done-empty-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// M8: the practice options row on the picker, and an early (weak-spot)
+/// review card carrying the "WEAK SPOT" badge + goal progress.
+#[test]
+fn renders_practice_options_and_the_early_badge() {
+    use learn_core::engine::session::PracticeGoal;
+
+    let courses = fixture_courses();
+    let db = temp_db("practice");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses.clone(), db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        // Tall enough that the picker's button row is inside the viewport.
+        .with_size(egui::vec2(1120.0, 1000.0))
+        .build_eframe(|_cc| app);
+
+    // The picker's "Adaptive practice" button opens the options row.
+    let node = harness.get_by_label_contains("Adaptive practice");
+    eprintln!("rect={:?}", node.rect());
+    node.click();
+    harness.step();
+    eprintln!("practice_open = {}", harness.state().practice_open);
+    assert!(
+        harness.state().practice_open,
+        "the options row must open on click"
+    );
+    snapshot(&mut harness, "exercise-practice-options-light");
+
+    // An early-review card: build a practice engine over a fresh database,
+    // introduce one exercise, then advance past its recall crossing but
+    // before its due date (half its stability) — the adaptive feed serves
+    // it as a weak spot, and the Attempts goal shows in the header.
+    let db2 = temp_db("practice-engine");
+    let mut engine = Engine::new(courses.clone(), Some(&db2))
+        .expect("engine")
+        .with_seed(5);
+    engine.apply_stored_config().expect("config");
+    engine.begin_session().expect("begin");
+    engine.set_now(
+        chrono::DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z")
+            .expect("rfc3339")
+            .with_timezone(&chrono::Utc),
+    );
+    engine.start_practice(PracticeGoal::Attempts(5), true);
+    let nu = engine.next().expect("next").expect("first new");
+    engine.submit(&seed_answer(&nu), false).expect("submit");
+    let st = engine.state(&nu.exercise_key).expect("state").expect("row");
+    let hours = (f64::from(st.stability) * 12.0) as i64;
+    engine.config_mut().desired_retention = 0.99;
+    engine.set_now(engine.now() + chrono::Duration::try_hours(hours).expect("hours"));
+    let early = engine.next().expect("next").expect("an early review");
+    assert!(early.early, "the feed must serve the weak spot early");
+    assert_eq!(
+        engine.practice_progress(),
+        Some((1, 5)),
+        "the header shows the goal progress"
+    );
+
+    harness.state_mut().engine = Some(engine);
+    harness.state_mut().phase = Phase::Exercising(Box::new(ExerciseUi::new(early)));
+    snapshot(&mut harness, "exercise-early-badge-light");
+
+    std::fs::remove_file(&db).ok();
+    std::fs::remove_file(&db2).ok();
+}
+
+/// The screens where successive markdown fragments must *stack* rather than
+/// redraw at the container's top-left (flashcard front + back, feedback
+/// header + explanation), plus the theme menu with its selected entry.
+#[test]
+fn renders_stacked_markdown_and_the_theme_menu() {
+    use egui_kittest::kittest::Queryable;
+
+    let course = learn_core::loader::load_file(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml"),
+    )
+    .expect("fixture course");
+    let db = temp_db("markdown");
+    let app = LearnApp::new(vec![course], db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    // en-001 is a flashcard: reveal the back so front, back and the grade
+    // buttons all render in one card. The seed pins the presentation
+    // shuffles (en-002's feedback depends on the option order).
+    harness.state_mut().session_seed = Some(3);
+    harness.state_mut().review_exercise("english", "en-001");
+    if let Phase::Exercising(ex) = &mut harness.state_mut().phase {
+        ex.flashcard_revealed = true;
+    }
+    snapshot(&mut harness, "exercise-flashcard-light");
+
+    // en-002 carries an explanation: answer + submit to reach the feedback
+    // card, whose header and explanation must not overlap. `Show` pins the
+    // feedback screen — the fast cycle's default would auto-advance a
+    // correct answer straight to the next exercise.
+    harness.state_mut().cycle_feedback = CycleFeedback::Show;
+    harness.state_mut().review_exercise("english", "en-002");
+    if let Phase::Exercising(ex) = &mut harness.state_mut().phase {
+        ex.inputs.selected_option = Some(0);
+    }
+    harness.key_press(egui::Key::Enter);
+    harness.step();
+    snapshot(&mut harness, "exercise-feedback-light");
+
+    // en-004 is the fill_blank fixture: its prompt shows `___` blanks and
+    // the field is labelled "Answer" (no raw `{{blank}}` / "blank:").
+    harness.state_mut().review_exercise("english", "en-004");
+    snapshot(&mut harness, "exercise-fill-blank-light");
+
+    // Open the theme switcher: the selected entry's label must be visible
+    // (egui styles selected labels with `selection.stroke`). The closed
+    // ComboBox carries its text in the a11y *value*, not the label.
+    harness.state_mut().theme_pref = ThemeId::Light.name().to_string();
+    harness.step(); // let the header re-render with the new selected_text
+    harness
+        .get_by(|node| node.value().is_some_and(|v| v.contains("Learn Light")))
+        .click();
+    harness.step();
+    snapshot(&mut harness, "theme-menu-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Study picker: Enter while the practice-n field holds focus hands the
+/// keyboard to "Start practice" — the next Enter starts the practice
+/// session (it must not start the plain session behind the options card).
+#[test]
+fn enter_on_the_practice_n_field_focuses_start_practice() {
+    let db = temp_db("practice-enter");
+    let app = LearnApp::new(fixture_courses(), db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+    harness.state_mut().practice_open = true;
+    harness.state_mut().practice_clear_weak = false;
+    harness.step();
+
+    harness.get_by_label_contains("N exercises").click();
+    harness.step();
+    // The n field is a SpinButton (a DragValue); clicking it takes focus.
+    harness
+        .get_by_role(egui::accesskit::Role::SpinButton)
+        .click();
+    harness.step();
+    harness.key_press(egui::Key::Enter);
+    harness.step();
+    // First Enter: the Start-practice button takes focus, no session yet.
+    assert!(
+        matches!(harness.state().phase, Phase::Picking),
+        "the first Enter must not start a session"
+    );
+    assert!(
+        harness.get_by_label_contains("Start practice").is_focused(),
+        "the first Enter focuses Start practice"
+    );
+    harness.key_press(egui::Key::Enter);
+    harness.step();
+    assert!(
+        matches!(harness.state().phase, Phase::Exercising(_)),
+        "the second Enter starts the practice session"
+    );
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Settings rows: a row's label and its option widgets share a centreline.
+/// (The radio/knob response rects carry button padding the bare label
+/// galley lacks — `knob_label` compensates; this pins the compensation so
+/// a theme/font change cannot silently reintroduce the float.)
+#[test]
+fn settings_rows_share_their_baseline() {
+    let db = temp_db("align");
+    let app = LearnApp::new(fixture_courses(), db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+    harness.state_mut().screen = Screen::Settings;
+    harness.step();
+    harness.step();
+    for (label, option) in [
+        ("Feedback on correct answers", "Always show"),
+        ("Submit single-choice on pick", "Click or key"),
+    ] {
+        let l = harness.get_by_label_contains(label).rect().center().y;
+        let o = harness.get_by_label_contains(option).rect().center().y;
+        assert!(
+            (l - o).abs() < 1.0,
+            "{label:?} centre {l:.1} vs {option:?} centre {o:.1}"
+        );
+    }
+    std::fs::remove_file(&db).ok();
+}
+
+/// Fast cycle (default `Skip`): a correct answer auto-advances — the next
+/// exercise renders with the result toast standing in for the feedback
+/// screen. The seed pins the served exercise's presentation shuffles.
+#[test]
+fn renders_the_fast_cycle_result_toast() {
+    let course = learn_core::loader::load_file(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/math.toml"),
+    )
+    .expect("fixture course");
+    let db = temp_db("fast-cycle");
+    let app = LearnApp::new(vec![course], db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().session_seed = Some(3);
+    harness.state_mut().review_exercise("math", "math-004");
+    if let Phase::Exercising(ex) = &mut harness.state_mut().phase {
+        ex.inputs.numeric_input = "60".to_string();
+    }
+    harness.key_press(egui::Key::Enter);
+    harness.step();
+    assert!(
+        harness.state().banner.is_some(),
+        "the auto-advance fired the result toast"
+    );
+    snapshot(&mut harness, "exercise-fast-cycle-toast-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The exercise tables must keep their full height even when the course
+/// list is scrolled: a nested scroll area's available height is the
+/// distance to the viewport bottom, which would collapse tables sitting
+/// low in the list (regression: tables clamped to ~64pt).
+#[test]
+fn renders_the_courses_tables_when_the_list_is_scrolled() {
+    let courses = fixture_courses();
+    let db = temp_db("courses-scrolled");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(933.0, 745.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness.get_by_label_contains("Expand all").click();
+    harness.step();
+
+    // Scroll the course list down so the last tables sit low in the
+    // viewport — the wheel must chain to the outer list.
+    harness.hover_at(egui::pos2(500.0, 400.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -30.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    snapshot(&mut harness, "courses-scrolled-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Regression (settings banner): editing a knob dismisses the banner —
+/// the values are *unsaved* again — and the banner's removal must not
+/// steal the widget's keyboard focus. The banner's widgets consume auto
+/// ids, so without a stable scope id the knob's id shifted when the
+/// banner disappeared and the second keystroke went nowhere.
+#[test]
+fn editing_a_field_dismisses_the_banner_without_losing_focus() {
+    let courses = fixture_courses();
+    let db = temp_db("banner");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Settings;
+    harness.state_mut().set_message(
+        true,
+        "Saved — applies to the next session you start.".to_string(),
+    );
+    harness.step();
+    assert!(
+        harness.state().banner.is_some(),
+        "banner is up before the edit"
+    );
+
+    // The first scheduling knob (a drag value) is the settings screen's
+    // first editable widget; click it to take keyboard focus.
+    let label = harness
+        .get_by_label_contains("New exercises per session")
+        .rect();
+    let knob = egui::pos2(label.right() + 30.0, label.center().y);
+    harness.hover_at(knob);
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: knob,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+
+    // First char: the edit makes the banner stale ⇒ dropped.
+    harness.event(egui::Event::Text("5".to_string()));
+    harness.step();
+    let after_first = harness.state().daily_new;
+    assert_ne!(after_first, 10, "the first char lands");
+    assert!(
+        harness.state().banner.is_none(),
+        "editing makes the settings unsaved ⇒ the banner drops at once"
+    );
+
+    // Second char: focus survived the banner's removal.
+    harness.event(egui::Event::Text("8".to_string()));
+    harness.step();
+    assert_ne!(
+        harness.state().daily_new, after_first,
+        "the banner's removal (triggered by the first char) must not \
+         shift the knob's id and steal focus before the second char"
+    );
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Regression (settings banner): the export message carries an inline
+/// `code` span. egui 0.38's `RichText` does no markdown parsing, so the
+/// backticks used to render as literal glyphs — stray ticks around the
+/// path. They are now consumed and the path renders as a monospace chip
+/// on the theme's code background.
+#[test]
+fn renders_the_export_banner_with_a_code_span() {
+    let courses = fixture_courses();
+    let db = temp_db("banner-code");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Settings;
+    harness.state_mut().snapshot_path = "data/snapshot.json".to_string();
+    harness.state_mut().set_message(
+        true,
+        "Exported snapshot to `data/snapshot.json`.".to_string(),
+    );
+    harness.step();
+
+    // The backticks are consumed as code-span markers, so the banner's
+    // accessible label reads as plain prose. Literal backticks would
+    // keep the ticks inside the text and fail this match.
+    let _banner = harness.get_by_label_contains("Exported snapshot to data/snapshot.json.");
+
+    snapshot(&mut harness, "settings-export-banner-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The Settings import flow (`.db` / `.zip`): after restoring a bundle,
+/// `reload_after_restore` re-reads the courses directory and drops the
+/// cached connection/engine — the app runs over the restored state.
+#[test]
+fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
+    let dir = std::env::temp_dir().join(format!("learn_render_restore_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let courses_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
+
+    // The live side: a seeded database + two course files.
+    let live_courses_dir = dir.join("live_courses");
+    std::fs::create_dir_all(&live_courses_dir).unwrap();
+    for name in ["math.toml", "english.toml"] {
+        std::fs::copy(courses_root.join(name), live_courses_dir.join(name)).unwrap();
+    }
+    let db = dir.join("live.db");
+    seed(&fixture_courses(), &db);
+
+    // The backup side: a fresh database + one custom course file.
+    let backup_db = dir.join("backup.db");
+    {
+        use learn_core::storage::repo::CourseMetaRepository as _;
+        let conn = learn_core::storage::open(&backup_db).unwrap();
+        learn_core::storage::repo::SqliteCourseMeta::new(&conn)
+            .upsert(
+                &learn_core::model::course::CourseMeta {
+                    id: "beta".into(),
+                    title: "Beta".into(),
+                    version: 1,
+                    tags: vec![],
+                },
+                "hash",
+            )
+            .unwrap();
+    }
+    let backup_courses_dir = dir.join("backup_courses");
+    std::fs::create_dir_all(&backup_courses_dir).unwrap();
+    std::fs::write(
+        backup_courses_dir.join("beta.toml"),
+        r#"
+        [course]
+        id = "beta"
+        title = "Beta"
+
+        [[exercise]]
+        id = "b1"
+        kind = "true_false"
+        prompt = "q?"
+        explanation = "x"
+        answer = true
+        difficulty = 1
+        "#,
+    )
+    .unwrap();
+    let zip = dir.join("backup.zip");
+    learn_core::storage::backup::write_bundle(
+        &zip,
+        &backup_db,
+        &backup_courses_dir,
+        chrono::Utc::now(),
+    )
+    .unwrap();
+
+    let mut app = LearnApp::new(fixture_courses(), db.clone(), live_courses_dir.clone());
+    assert_eq!(app.courses.len(), 2);
+    // The live database carries the seeded progress.
+    assert!(app
+        .gathered()
+        .unwrap()
+        .snapshot
+        .stats
+        .iter()
+        .any(|s| s.course_id == "math" && s.introduced > 0));
+
+    learn_core::storage::backup::restore_bundle(&zip, &db, &live_courses_dir).unwrap();
+    app.reload_after_restore().unwrap();
+
+    // The bundle's course file joins the directory; the database is the
+    // bundle's fresh one (no schedule rows anywhere).
+    let ids: Vec<&str> = app.courses.iter().map(|c| c.meta.id.as_str()).collect();
+    assert_eq!(ids, ["beta", "english", "math"], "load_dir sorts by file name");
+    assert_eq!(app.selected, vec![true; 3]);
+    let stats = &app.gathered().unwrap().snapshot.stats;
+    let beta = stats.iter().find(|s| s.course_id == "beta").expect("beta");
+    assert_eq!(beta.exercise_count, 1, "the bundle's course file");
+    assert_eq!(beta.introduced, 0, "the bundle's database is fresh");
+    assert!(stats.iter().all(|s| s.introduced == 0));
+    assert!(app.content_hashes.contains_key("beta:b1"));
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A fresh install has no courses yet (empty or missing courses dir): the
+/// GUI must still open — the picker explains the empty state, and every
+/// other screen degrades gracefully instead of panicking.
+#[test]
+fn renders_with_no_courses() {
+    let db = temp_db("empty");
+    let app = LearnApp::new(Vec::new(), db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    // The launch screen (Study picker) shows its empty-state note.
+    snapshot(&mut harness, "exercise-picker-empty-light");
+
+    // Every other screen must render without panicking.
+    for (screen, name) in [
+        (Screen::Progress, "progress"),
+        (Screen::Courses, "courses"),
+        (Screen::History, "history"),
+        (Screen::Settings, "settings"),
+    ] {
+        harness.state_mut().screen = screen;
+        snapshot(&mut harness, &format!("{name}-empty-light"));
+    }
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Narrow-window regression (settings): the row layouts wrap instead of
+/// overflowing — the knobs' hint text and the export buttons drop to the
+/// next line rather than getting cropped at the card edge.
+#[test]
+fn settings_rows_wrap_on_narrow_windows() {
+    let courses = fixture_courses();
+    let db = temp_db("narrow");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(620.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Settings;
+    harness.step();
+    snapshot(&mut harness, "settings-narrow-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The Courses tab's management dialogs: the remove confirmation (records
+/// checkbox, default on), the rename dialog (invalid empty entry) and the
+/// merge preview (colliding ids with per-collision strategies).
+#[test]
+fn renders_the_add_remove_dialogs() {
+    let courses = fixture_courses();
+    let db = temp_db("dialogs");
+    seed(&courses, &db);
+    let app = LearnApp::new(courses.clone(), db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+
+    // Remove confirmation.
+    harness.state_mut().remove_dialog = Some(RemoveDialog {
+        course_id: "math".into(),
+        remove_records: true,
+    });
+    harness.step();
+    snapshot(&mut harness, "courses-remove-dialog-light");
+    harness.state_mut().remove_dialog = None;
+
+    // Rename dialog with an empty (invalid) entry — the error line and
+    // the disabled Add button must show.
+    let external =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml");
+    harness.state_mut().rename_dialog = Some(RenameDialog {
+        picked: external.clone(),
+        target: String::new(),
+    });
+    harness.step();
+    snapshot(&mut harness, "courses-rename-dialog-light");
+    harness.state_mut().rename_dialog = None;
+
+    // Merge preview: every exercise id of the loaded `english` course
+    // collides with the picked variant's — the scrollable list with its
+    // per-collision radios and the "set all" prefills.
+    let incoming = courses[1].clone();
+    harness.state_mut().merge_dialog = Some(MergeDialog {
+        picked: external,
+        course: incoming,
+        target_id: "english".into(),
+        strategies: std::collections::HashMap::new(),
+        error: None,
+    });
+    harness.step();
+    snapshot(&mut harness, "courses-merge-dialog-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The exercise picker's lessons-only edge case: the card shows its lesson
+/// count + unread badge (no Read button any more — reading lives in the
+/// Read tab) and its meta row starts at the same x as a mixed card's.
+#[test]
+fn renders_the_picker_lessons_only_meta() {
+    let theory = learn_core::loader::load_file(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../courses/theory.toml"),
+    )
+    .expect("fixture course");
+    let english = learn_core::loader::load_file(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../courses/english.toml"),
+    )
+    .expect("fixture course");
+    let db = temp_db("picker-theory");
+    let app = LearnApp::new(vec![english, theory], db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    snapshot(&mut harness, "exercise-picker-lessons-only-light");
+
+    // Alignment regression: the lessons-only card's meta row ("2 lessons ·
+    // 2 unread") must start at the same x as a mixed card's first meta
+    // label ("7 exercises") — the gap between the exercise and lesson
+    // labels is emitted only *between* them.
+    let mixed_x = harness
+        .get_by_label_contains("7 exercises")
+        .rect()
+        .left();
+    let lessons_only_x = harness
+        .get_by_label_contains("2 lessons · 2 unread")
+        .rect()
+        .left();
+    assert!(
+        (mixed_x - lessons_only_x).abs() < 0.5,
+        "meta rows misaligned: mixed {mixed_x} vs lessons-only {lessons_only_x}"
+    );
+
+    // The picker carries no Read button any more (only the nav does).
+    assert_eq!(read_button_count(&harness), 0, "the picker has no Read button");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The Courses tab's lessons section (FORMAT.md §3): read/unread badges
+/// per lesson + the new Exercises section header, and the row's **Read**
+/// button jumping into the Read tab with the lesson open.
+#[test]
+fn renders_the_courses_lessons_section_and_read_jump() {
+    let courses = fixture_courses();
+    let db = temp_db("lessons");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    // Expand the math course: its lessons section and the exercises header
+    // above the table render.
+    harness.state_mut().expanded_courses.push("math".to_string());
+    harness.step();
+    snapshot(&mut harness, "courses-lessons-light");
+
+    // The first lesson row's Read button jumps to the Read tab with the
+    // lesson open (the reader lives there now).
+    click_read_button(&mut harness);
+    harness.step();
+    assert_eq!(harness.state().screen, Screen::Read, "Read opens the Read tab");
+    assert_eq!(
+        harness.state().read_open,
+        Some(("math".to_string(), "math-lesson-1".to_string()))
+    );
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The Read tab (FORMAT.md §3): the grouped lesson list with its
+/// continue-reading shortcut, the reader of the open lesson, the
+/// read-state flip, and the auto-mark edge case — unmarking at the
+/// bottom must not re-mark on the next frame.
+#[test]
+fn renders_the_read_tab() {
+    let mut courses = fixture_courses();
+    // A one-word lesson: it fits the reader panel without scrolling, so
+    // opening it auto-marks it read (already "at" its bottom).
+    let short = learn_core::loader::load_str(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("short.toml"),
+        r#"
+        [course]
+        id = "short"
+        title = "Short course"
+        [[lesson]]
+        id = "s1"
+        title = "A tiny lesson"
+        body = "One sentence is plenty to read."
+        "#,
+    )
+    .expect("short course");
+    courses.push(short);
+    let db = temp_db("read");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Read;
+    harness.step();
+    // The grouped list with the continue-reading shortcut.
+    snapshot(&mut harness, "read-tab-light");
+
+    // Open a long lesson: the reader renders its Markdown + LaTeX body.
+    harness
+        .state_mut()
+        .open_lesson(Some(("math".to_string(), "math-lesson-1".to_string())));
+    harness.step();
+    snapshot(&mut harness, "read-lesson-open-light");
+
+    // Marking it read flips the row badge and the reader's button.
+    harness.state_mut().set_lesson_read("math", "math-lesson-1", true);
+    harness.step();
+    snapshot(&mut harness, "read-lesson-read-light");
+
+    // The short lesson auto-marks on open (it fits without scrolling)…
+    harness
+        .state_mut()
+        .open_lesson(Some(("short".to_string(), "s1".to_string())));
+    harness.step();
+    harness.step();
+    assert!(
+        harness
+            .state()
+            .read_open
+            .as_ref()
+            .is_some_and(|(c, l)| c == "short" && l == "s1"),
+        "the reader stays open"
+    );
+    // …and unmarking it at the bottom does not re-mark it (the
+    // edge-triggered flag): two more frames later it is still unread.
+    harness.get_by_label_contains("Mark as unread").click();
+    harness.step();
+    harness.step();
+    let conn = rusqlite::Connection::open(&db).expect("reopen read db");
+    let rows: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM lesson_state WHERE lesson_key = 'short:s1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count");
+    assert_eq!(rows, 0, "unmarking at the bottom must not re-mark");
+
+    // Re-mark, close, and reopen: an *already-read* lesson must also
+    // unmark and stay unread — the manual unmark consumes the auto-mark
+    // edge for this open (the hole that made short lessons impossible to
+    // unmark).
+    harness.get_by_label_contains("Mark as read").click();
+    harness.step();
+    let rows: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM lesson_state WHERE lesson_key = 'short:s1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count");
+    assert_eq!(rows, 1, "manual re-mark works");
+    harness.state_mut().open_lesson(None);
+    harness.step();
+    harness
+        .state_mut()
+        .open_lesson(Some(("short".to_string(), "s1".to_string())));
+    harness.step();
+    harness.step();
+    harness.get_by_label_contains("Mark as unread").click();
+    harness.step();
+    harness.step();
+    let rows: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM lesson_state WHERE lesson_key = 'short:s1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count");
+    assert_eq!(rows, 0, "unmarking an already-read lesson sticks");
+
+    // With every lesson read the continue-reading shortcut is gone (back
+    // in list mode — the reader would hide the toolbar).
+    harness.state_mut().open_lesson(None);
+    harness.step();
+    for (course, lesson) in [
+        ("math", "math-lesson-1"),
+        ("math", "math-lesson-2"),
+        ("english", "en-lesson-1"),
+        ("short", "s1"),
+    ] {
+        harness.state_mut().set_lesson_read(course, lesson, true);
+    }
+    harness.step();
+    harness.step();
+    assert!(
+        harness.query_by_label_contains("Continue reading").is_none(),
+        "all lessons read ⇒ no continue-reading shortcut"
+    );
+    snapshot(&mut harness, "read-all-read-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The reading view of a structured lesson (list + heading — the theory
+/// fixture) on a **short window**: the lesson body scrolls inside the
+/// full-window panel while the header and footer stay put.
+#[test]
+fn renders_the_read_tab_with_a_structured_lesson() {
+    let theory = learn_core::loader::load_file(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../courses/theory.toml"),
+    )
+    .expect("fixture course");
+    let db = temp_db("read-theory");
+    let app = LearnApp::new(vec![theory], db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        // Short window: the body must scroll, not squeeze the footer.
+        .with_size(egui::vec2(1120.0, 480.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Read;
+    harness
+        .state_mut()
+        .open_lesson(Some(("theory".to_string(), "th-lesson-1".to_string())));
+    harness.step();
+    harness.step();
+    // Scroll the lesson body inside its panel.
+    harness.hover_at(egui::pos2(500.0, 300.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -200.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    harness.step();
+    snapshot(&mut harness, "read-lesson-theory-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The Read tab's list mode: per-course collapse carets plus the
+/// Expand all / Collapse all toolbar buttons.
+#[test]
+fn renders_the_read_tab_collapse_controls() {
+    let courses = fixture_courses();
+    let db = temp_db("read-collapse");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Read;
+    harness.step();
+    assert!(
+        harness.state().read_collapsed.is_empty(),
+        "every course starts expanded"
+    );
+
+    // Collapse all ⇒ every course card collapses to its header.
+    harness.get_by_label_contains("Collapse all").click();
+    harness.step();
+    let collapsed = harness.state().read_collapsed.clone();
+    assert_eq!(collapsed.len(), 2, "Collapse all folds every course");
+    snapshot(&mut harness, "read-collapsed-light");
+
+    // Expand all ⇒ everything comes back.
+    harness.get_by_label_contains("Expand all").click();
+    harness.step();
+    assert!(harness.state().read_collapsed.is_empty(), "Expand all unfolds");
+
+    // A single card's caret toggles just that course.
+    let caret = egui_phosphor::regular::CARET_DOWN.to_string();
+    harness
+        .query_all_by_label_contains(&caret)
+        .next()
+        .expect("a card caret")
+        .click();
+    harness.step();
+    assert_eq!(harness.state().read_collapsed, vec!["math".to_string()],
+        "the first card is the first course in load order");
+    snapshot(&mut harness, "read-card-collapsed-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Hover + press feedback: the button's frame changes under the pointer
+/// (hover fill) and while pressed (accent fill) — regression for the
+/// `button_frame = false` era, where egui painted an empty frame in every
+/// state and the buttons looked dead on hover / vanished on press.
+#[test]
+fn renders_hover_and_press_feedback() {
+    let courses = fixture_courses();
+    let db = temp_db("hover");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+
+    let center = harness.get_by_label_contains("Expand all").rect().center();
+    harness.hover_at(center);
+    harness.step();
+    snapshot(&mut harness, "courses-hover-light");
+
+    let press = |harness: &mut Harness<LearnApp>, pressed: bool| {
+        harness.event(egui::Event::PointerButton {
+            pos: center,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    };
+    press(&mut harness, true);
+    snapshot(&mut harness, "courses-press-light");
+    press(&mut harness, false);
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Unmarking a *short* lesson (one that fits the reader panel) must stick:
+/// the edge-triggered auto-mark fires once per open, so "Mark as unread"
+/// stays unread until the user marks it read again — and closing the
+/// reader must not undo it either (the close frame would otherwise
+/// re-mark the lesson at its bottom).
+#[test]
+fn unmarking_a_short_lesson_sticks() {
+    let short = learn_core::loader::load_str(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("short.toml"),
+        r#"
+        [course]
+        id = "short"
+        title = "Short course"
+        [[lesson]]
+        id = "s1"
+        title = "A tiny lesson"
+        body = "One sentence is plenty to read."
+        "#,
+    )
+    .expect("short course");
+    let db = temp_db("short-unmark");
+    let app = LearnApp::new(vec![short], db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+    harness.state_mut().screen = Screen::Read;
+
+    let row_count = || -> i64 {
+        let conn = rusqlite::Connection::open(&db).expect("reopen");
+        conn.query_row(
+            "SELECT COUNT(*) FROM lesson_state WHERE lesson_key = 'short:s1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count")
+    };
+
+    // Open ⇒ the fitting lesson auto-marks on open.
+    harness.state_mut().open_lesson(Some(("short".to_string(), "s1".to_string())));
+    harness.step();
+    harness.step();
+    assert_eq!(row_count(), 1, "auto-marked on open");
+
+    // Unmark ⇒ stays unread across frames (no re-mark at the bottom).
+    harness.get_by_label_contains("Mark as unread").click();
+    harness.step();
+    harness.step();
+    harness.step();
+    assert_eq!(row_count(), 0, "unmark sticks");
+
+    // Closing the reader keeps it unread — the close frame must not
+    // re-arm the edge into re-marking a lesson that fits the panel (the
+    // header's `return` only exits the layout closure, so the body would
+    // otherwise auto-mark on the very frame Close runs).
+    harness.get_by_label_contains("Close").click();
+    harness.step();
+    harness.step();
+    assert_eq!(row_count(), 0, "closing after an unmark keeps it unread");
+
+    // Reopening re-arms the edge (FORMAT.md §3): a fitting lesson is
+    // already at its bottom, so it marks itself read on open again.
+    harness
+        .state_mut()
+        .open_lesson(Some(("short".to_string(), "s1".to_string())));
+    harness.step();
+    harness.step();
+    assert_eq!(row_count(), 1, "reopening re-arms the auto-mark edge");
+
+    // Unmark once more ⇒ sticks; then the manual re-mark works.
+    harness.get_by_label_contains("Mark as unread").click();
+    harness.step();
+    harness.step();
+    assert_eq!(row_count(), 0, "unmark sticks again");
+    harness.get_by_label_contains("Mark as read").click();
+    harness.step();
+    assert_eq!(row_count(), 1, "manual re-mark works");
+
+    std::fs::remove_file(&db).ok();
+}
+
+
+/// A read row's direct unread toggle (the counter-clockwise arrow) marks
+/// the lesson unread without opening the reading view — from both the
+/// Read tab's list and the Courses tab's lessons section.
+#[test]
+fn marks_unread_from_the_row_toggle() {
+    let courses = fixture_courses();
+    let db = temp_db("row-unread");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    let count = || -> i64 {
+        let conn = rusqlite::Connection::open(&db).expect("reopen");
+        conn.query_row(
+            "SELECT COUNT(*) FROM lesson_state WHERE lesson_key = 'math:math-lesson-1'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count")
+    };
+
+    harness.state_mut().screen = Screen::Read;
+    harness.state_mut().set_lesson_read("math", "math-lesson-1", true);
+    harness.step();
+    harness.step();
+    assert_eq!(count(), 1, "the row is read");
+
+    // The read row carries the toggle; unread rows do not.
+    let glyph = egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE.to_string();
+    let toggles = harness.query_all_by_label_contains(&glyph).count();
+    assert_eq!(toggles, 1, "exactly the read row carries the toggle");
+    harness.get_by_label_contains(&glyph).click();
+    harness.step();
+    harness.step();
+    assert_eq!(count(), 0, "the row toggle unmarks without opening");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The exercise table's **locked** status: an exercise whose prerequisite
+/// is an *unread lesson* renders as locked (the lesson named on hover)
+/// instead of "new" — and unlocks once the lesson is read.
+#[test]
+fn renders_the_locked_status_for_unread_lesson_gates() {
+    let courses = fixture_courses(); // math + english
+    let db = temp_db("locked");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness
+        .state_mut()
+        .expanded_courses
+        .extend(["math".to_string(), "english".to_string()]);
+    harness.step();
+
+    // math-005 gates on math-lesson-2 and en-007 on en-lesson-1 — both
+    // lessons unread on a fresh database ⇒ both exercises locked.
+    assert_eq!(
+        harness.query_all_by_label_contains("locked").count(),
+        2,
+        "both lesson-gated exercises are locked"
+    );
+
+    // Reading the lesson unlocks its exercise.
+    harness.state_mut().set_lesson_read("english", "en-lesson-1", true);
+    harness.step();
+    harness.step();
+    assert_eq!(
+        harness.query_all_by_label_contains("locked").count(),
+        1,
+        "reading en-lesson-1 unlocks en-007"
+    );
+
+    snapshot(&mut harness, "courses-locked-light");
+    std::fs::remove_file(&db).ok();
+}
+
+/// A lessons-only course's card carries no Exercise button — there is
+/// nothing for an exercise session to serve (FORMAT.md §3.1).
+#[test]
+fn renders_the_lessons_only_card_without_an_exercise_button() {
+    let theory = learn_core::loader::load_file(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../courses/theory.toml"),
+    )
+    .expect("fixture course");
+    let english = learn_core::loader::load_file(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../courses/english.toml"),
+    )
+    .expect("fixture course");
+    let db = temp_db("lessons-only-card");
+    let app = LearnApp::new(vec![theory, english], db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness
+        .state_mut()
+        .expanded_courses
+        .extend(["theory".to_string(), "english".to_string()]);
+    harness.step();
+
+    // The nav tab is labelled "{icon}   Exercise" and carries an inner
+    // label node — the *Button* with the exact "Exercise" label only ever
+    // belonged to the card's button: english (with exercises) carries
+    // exactly one, the lessons-only theory card none.
+    assert_eq!(
+        harness
+            .query_all_by_role_and_label(egui::accesskit::Role::Button, "Exercise")
+            .count(),
+        1,
+        "only the exercise-carrying course shows the button"
+    );
+    snapshot(&mut harness, "courses-lessons-only-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Narrow-window regression (Read tab): the continue-reading shortcut and
+/// the Expand / Collapse all toolbar share **one row** without
+/// overlapping — the shortcut's "next unread" text truncates to keep the
+/// toolbar's column clear.
+#[test]
+fn renders_the_read_tab_toolbar_on_a_narrow_window() {
+    let courses = fixture_courses();
+    let db = temp_db("read-narrow");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(620.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Read;
+    harness.step();
+
+    let shortcut = harness.get_by_label_contains("Continue reading").rect();
+    for label in ["Expand all", "Collapse all"] {
+        let rect = harness.get_by_label_contains(label).rect();
+        assert!(
+            !shortcut.intersects(rect),
+            "the shortcut overlaps the {label} button on a narrow window"
+        );
+    }
+    snapshot(&mut harness, "read-tab-narrow-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Reader header regression: a long lesson title's column is width-capped,
+/// so it wraps beside the mark/close buttons instead of sliding
+/// underneath them (the title used to run under "Mark as unread").
+#[test]
+fn renders_the_reader_header_without_overlapping_the_actions() {
+    let courses = fixture_courses();
+    let db = temp_db("read-header");
+    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(620.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Read;
+    harness
+        .state_mut()
+        .open_lesson(Some(("english".to_string(), "en-lesson-1".to_string())));
+    harness.step();
+    harness.step();
+
+    // "Word classes: naming words and doing words" is wider than the
+    // title column on a narrow window — it must wrap, not slide under
+    // the buttons. ("Mark as" matches the button whichever way the
+    // auto-mark has flipped it.)
+    let title = harness.get_by_label_contains("Word classes").rect();
+    for label in ["Mark as", "Close"] {
+        let rect = harness.get_by_label_contains(label).rect();
+        assert!(
+            !title.intersects(rect),
+            "the title runs under the {label} button"
+        );
+    }
+    snapshot(&mut harness, "read-header-narrow-light");
+
+    std::fs::remove_file(&db).ok();
+}

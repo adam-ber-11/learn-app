@@ -1,0 +1,133 @@
+# Logic basics course — sets, propositions, relations.
+# Split out of the original demo fixture (see docs/FORMAT.md).
+
+[course]
+id = "logic"
+title = "Logic Basics"
+version = 1
+tags = ["logic", "sets"]
+
+# ---------------------------------------------------------------- lessons
+
+[[lesson]]
+id = "lg-lesson-1"
+title = "Sets and membership"
+tags = ["theory"]
+body = """
+A **set** is a collection of distinct objects; writing $A = \\{1, 2\\}$
+lists its members. The notation $x \\in A$ reads "*x is an element of
+A*".
+
+## Cardinality
+
+The **cardinality** $|A|$ counts the members: $|\\varnothing| = 0$,
+$|\\{1,2\\}| = 2$. The *empty set* $\\varnothing$ is a subset of every
+set — every element of $\\varnothing$ is trivially an element of any set
+(vacuous truth).
+
+## Statements
+
+A logical statement is either true or false. A **tautology** (e.g.
+"A or not A") is true in every possible case, by logical form alone.
+"""
+
+# ---------------------------------------------------------------- true_false
+
+[[exercise]]
+id = "lg-001"
+kind = "true_false"
+prompt = """
+True or false: the empty set is a subset of every set.
+"""
+explanation = """
+True — every element of ∅ is trivially an element of any set (vacuous truth).
+"""
+answer = true
+difficulty = 3
+
+# ---------------------------------------------------------------- fill_blank
+
+[[exercise]]
+id = "lg-002"
+kind = "fill_blank"
+prompt = """
+A statement that is true in every possible case is called a {{blank}}.
+"""
+explanation = """
+Tautologies (e.g. "A or not A") hold by logical form alone.
+"""
+answers = ["tautology", "a tautology"]
+difficulty = 3
+
+[[exercise]]
+id = "lg-003"
+kind = "fill_blank"
+prompt = """
+The contrapositive of "if P then Q" is "if {{blank1}} then {{blank2}}".
+"""
+explanation = """
+Contrapositive of P ⇒ Q is ¬Q ⇒ ¬P; logically equivalent to the original.
+"""
+answers = { blank1 = ["not Q", "¬Q", "~Q"], blank2 = ["not P", "¬P", "~P"] }
+difficulty = 4
+prerequisites = ["lg-002"]
+
+# ---------------------------------------------------------------- free_text
+
+[[exercise]]
+id = "lg-004"
+kind = "free_text"
+prompt = """
+In one or two words: what do we call the set of all inputs a function accepts?
+"""
+explanation = """
+The domain. (Contrast: codomain = possible outputs.)
+"""
+answers = ["^domain$", "its domain", "the domain"]
+grading = { normalize = true, case_sensitive = false, trim = true }
+difficulty = 3
+
+# ---------------------------------------------------------------- match
+
+[[exercise]]
+id = "lg-005"
+kind = "match"
+prompt = """
+Match each property to its name.
+"""
+explanation = """
+Reflexive: x ~ x. Symmetric: x ~ y ⇒ y ~ x. Transitive: x ~ y, y ~ z ⇒ x ~ z.
+"""
+pairs = [
+  { left = "x ~ x for all x", right = "reflexivity" },
+  { left = "x ~ y implies y ~ x", right = "symmetry" },
+  { left = "x ~ y and y ~ z imply x ~ z", right = "transitivity" },
+]
+difficulty = 3
+prerequisites = ["lg-001"]
+
+# ---------------------------------------------------------------- flashcard
+
+[[exercise]]
+id = "lg-006"
+kind = "flashcard"
+front = """
+What does |A| (cardinality of a set) mean?
+"""
+back = """
+The number of elements in A. |∅| = 0, |{1,2}| = 2.
+"""
+difficulty = 2
+tags = ["sets", "recall"]
+
+[[exercise]]
+id = "lg-007"
+kind = "flashcard"
+front = """
+State the pigeonhole principle.
+"""
+back = """
+If n items go into m boxes and n > m, some box holds at least two items.
+"""
+difficulty = 2
+prerequisites = ["lg-006", "lg-lesson-1"]

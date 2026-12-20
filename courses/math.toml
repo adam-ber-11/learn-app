@@ -1,0 +1,156 @@
+# Elementary math course — arithmetic, primes, number properties.
+# Split out of the original demo fixture (see docs/FORMAT.md).
+
+[course]
+id = "math"
+title = "Elementary Math"
+version = 1
+tags = ["math", "arithmetic"]
+
+# ---------------------------------------------------------------- lessons
+# Reading material: theory the exercises build on. `math-005` gates on the
+# second lesson (FORMAT.md §3 — a prerequisite may reference a lesson id).
+
+[[lesson]]
+id = "math-lesson-1"
+title = "Anchor facts for mental arithmetic"
+tags = ["theory"]
+body = """
+A few *anchor facts* make mental arithmetic fast — memorise them first:
+
+| Anchor | Value |
+|---|---|
+| $7 \\times 8$ | 56 |
+| $12 \\times 12$ | 144 |
+| $9 \\times 9$ | 81 |
+
+Everything else decomposes onto the anchors: $7 \\times 9 = 7\\times(8+1) =
+56 + 7 = 63$, and $8 \\times 9 = 8\\times(10-1) = 80 - 8 = 72$.
+
+## Estimating
+
+Round first, correct later: $19 \\times 5 \\approx 20 \\times 5 = 100$, then
+subtract one five: $95$.
+"""
+
+[[lesson]]
+id = "math-lesson-2"
+title = "Constants and rounding"
+body = """
+$\\pi$ is the ratio of a circle's circumference to its diameter:
+$\\pi \\approx 3.14159\\ldots$ — an *irrational* number, so its decimal
+expansion never ends and never repeats.
+
+## Rounding to a given precision
+
+Look at the first dropped digit:
+
+- $3.141\\ldots$ → two decimals: the next digit is $1 < 5$, so $\\pi \\approx 3.14$.
+- $2.718\\ldots$ → two decimals: the next digit is $8 \\ge 5$, so round up: $2.72$.
+
+Rounding to $n$ decimals always compares the $(n{+}1)$-th digit.
+"""
+
+# ---------------------------------------------------------------- multiple_choice
+
+[[exercise]]
+id = "math-001"
+kind = "multiple_choice"
+prompt = """
+What is 7 × 8?
+"""
+explanation = """
+7 × 8 = 56. A useful anchor fact for mental arithmetic.
+"""
+options = ["54", "56", "64", "48"]
+answer = "56"
+difficulty = 1
+hints = ["Count in sevens eight times."]
+
+[[exercise]]
+id = "math-002"
+kind = "multiple_choice"
+prompt = """
+Which option lists *all* the prime numbers below?
+
+2, 9, 11, 15, 17, 21
+"""
+explanation = """
+9 = 3·3, 15 = 3·5, 21 = 3·7 — composite. The primes are 2, 11, 17.
+"""
+options = ["2, 11, 17", "2, 9, 11", "11, 17 only", "2, 11, 17, 21"]
+answer = "2, 11, 17"
+difficulty = 2
+prerequisites = ["math-001"]
+hints = ["A prime has exactly two divisors: 1 and itself."]
+
+# ---------------------------------------------------------------- multi_select
+
+[[exercise]]
+id = "math-003"
+kind = "multi_select"
+prompt = """
+Select **every** even number.
+"""
+explanation = """
+Even ⇔ divisible by 2. 14 = 2·7, 0 is even, −6 = 2·(−3); 7 and 25 are odd.
+"""
+options = ["0", "7", "14", "25", "-6"]
+answers = ["0", "14", "-6"]
+difficulty = 2
+
+# ---------------------------------------------------------------- numeric
+
+[[exercise]]
+id = "math-004"
+kind = "numeric"
+prompt = """
+A train travels 90 km in 1.5 hours. What is its average speed, in km/h?
+"""
+explanation = """
+speed = distance / time = 90 / 1.5 = 60 km/h.
+"""
+answer = 60.0
+tolerance = 0.5
+unit = "km/h"
+difficulty = 2
+hints = ["Divide distance by time."]
+
+[[exercise]]
+id = "math-005"
+kind = "numeric"
+prompt = """
+Compute π rounded to two decimal places (3.14159…).
+"""
+explanation = """
+π ≈ 3.14159… → 3.14 at two decimal places.
+"""
+answer = 3.14
+tolerance_pct = 0.1
+difficulty = 1
+prerequisites = ["math-004", "math-lesson-2"]
+
+# ---------------------------------------------------------------- order
+
+[[exercise]]
+id = "math-006"
+kind = "order"
+prompt = """
+Put these steps of the Euclidean algorithm for gcd(462, 105) in order.
+"""
+explanation = """
+462 = 4·105 + 42 → 105 = 2·42 + 21 → 42 = 2·21 + 0 → gcd = 21.
+"""
+items = [
+  "105 = 2·42 + 21",
+  "462 = 4·105 + 42",
+  "42 = 2·21 + 0",
+  "conclude gcd = 21",
+]
+answer = [
+  "462 = 4·105 + 42",
+  "105 = 2·42 + 21",
+  "42 = 2·21 + 0",
+  "conclude gcd = 21",
+]
+difficulty = 3

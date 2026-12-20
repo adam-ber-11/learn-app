@@ -1,0 +1,28 @@
+[package]
+name = "learn-gui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "egui front end for learn_app: course picker, session flow, feedback, summaries"
+license = "MIT"
+repository = "https://github.com/adam-ber-11/learn-app"
+keywords = ["study", "spaced-repetition", "egui", "flashcards"]
+categories = ["education", "gui"]
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+eframe.workspace = true
+egui-phosphor.workspace = true
+egui_commonmark.workspace = true
+latex-rust.workspace = true
+learn-core.workspace = true
+png.workspace = true
+rusqlite.workspace = true
+# Native file dialogs (the Courses tab's "Add course"). Linux uses the
+# xdg-portal backend by default — no GTK build dependency.
+rfd.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true
+uuid.workspace = true

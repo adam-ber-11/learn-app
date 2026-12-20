@@ -1,0 +1,455 @@
+//! Per-kind input widgets — the GUI's side of [`ExerciseKind`].
+//!
+//! One function per kind family; each captures the user's picks into the
+//! shared [`AnswerInputs`] (display positions included), which
+//! [`answer_for`](super::answer::answer_for) turns into a canonical
+//! [`UserAnswer`](learn_core::grading::UserAnswer) on submit.
+//!
+//! Borrow discipline: `exercise` borrows the exercise (immutable), `inputs`
+//! the widget state (mutable) — disjoint fields of `ExerciseUi`, so both can
+//! be alive in the same call. `app` is only used for markdown rendering.
+
+use eframe::egui;
+
+use super::answer::{AnswerInputs, DisplayOrder};
+use super::app::LearnApp;
+use learn_core::model::course::{Exercise, ExerciseKind};
+use learn_core::model::progress::Rating;
+
+/// Grid spacing shared by the data tables (History, Courses exercise table)
+/// — one constant so both tables stay visually consistent.
+pub const TABLE_SPACING: [f32; 2] = [16.0, 8.0];
+
+/// Inset at the *start* and *end* of every table row, so row content (and
+/// the shared header) sits clear of the striped row's edge instead of
+/// running flush against it. The start inset is smaller: the stripe's left
+/// edge already reads tighter than the right.
+pub const TABLE_ROW_START_EDGE: f32 = 4.0;
+pub const TABLE_ROW_END_EDGE: f32 = 8.0;
+
+/// Leading spacer cell for a table row: call before the row's first widget
+/// (in [`table_header`] and each data row). The caller's `num_columns`
+/// must count it.
+pub fn table_row_start(ui: &mut egui::Ui) {
+    row_edge_cell(ui, TABLE_ROW_START_EDGE);
+}
+
+/// Trailing spacer cell for a row's right-aligned last cell: call as the
+/// first widget of that cell's `right_to_left` layout (the rightmost one),
+/// keeping row content clear of the stripe's right edge.
+pub fn table_row_end(ui: &mut egui::Ui) {
+    row_edge_cell(ui, TABLE_ROW_END_EDGE);
+}
+
+fn row_edge_cell(ui: &mut egui::Ui, width: f32) {
+    // A sized empty label, not `add_space`: egui 0.38 rejects spaces in a
+    // grid layout ("add_space makes no sense in a grid layout").
+    ui.add_sized(
+        [width, 0.0],
+        egui::Label::new("").selectable(false),
+    );
+}
+
+/// Render one shared table header row: a leading [`table_row_start`] spacer
+/// cell, then each header as small weak text, followed by `end_row`. Pass a
+/// trailing `""` for a spare header column.
+pub fn table_header(ui: &mut egui::Ui, headers: &[&str]) {
+    table_row_start(ui);
+    for header in headers {
+        ui.label(egui::RichText::new(*header).small().weak());
+    }
+    ui.end_row();
+}
+
+// ---------------------------------------------------------------------------
+// lesson row (shared by the Read tab and the Courses tab's lesson list)
+// ---------------------------------------------------------------------------
+
+/// One lesson row as the GUI renders it: the read/unread state derived
+/// from the gathered `lesson_state` rows plus the "updated since you read
+/// this" flag (FORMAT.md §3).
+pub struct LessonRow {
+    pub lesson_id: String,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub read: bool,
+    /// Read date (`%Y-%m-%d`) once read.
+    pub read_at: Option<String>,
+    /// Read *before* the last content edit.
+    pub updated: bool,
+}
+
+/// The trailing action button of a lesson row: `(icon, label)` — the Read
+/// tab renders "Read" / "Close", the Courses tab a plain "Read" jump to the
+/// Read tab.
+pub type LessonAction = (&'static str, &'static str);
+
+/// The status badges of one lesson row: `read` / `unread` / `updated`
+/// plus the read date. Shared by [`lesson_row`] and the reading view's
+/// header so the status vocabulary stays in one place.
+pub fn lesson_badges(ui: &mut egui::Ui, p: &super::theme::Palette, lesson: &LessonRow) {
+    let (label, color) = if !lesson.read {
+        ("unread", p.near)
+    } else if lesson.updated {
+        ("updated", p.near)
+    } else {
+        ("read", p.correct)
+    };
+    super::charts::badge(ui, label, color, p);
+    if let Some(date) = &lesson.read_at {
+        ui.weak(format!("read {date}"));
+    }
+}
+
+/// Which control of a lesson row was clicked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LessonRowClick {
+    /// The trailing action button (Read / Close) fired.
+    pub action: bool,
+    /// A read row's direct "mark as unread" toggle fired.
+    pub unread: bool,
+}
+
+/// Render one lesson row: status badge (`read` / `unread` / `updated`),
+/// the read date, title, id, tags and — when `action` is `Some` — the
+/// trailing button. Read rows additionally carry a direct **mark as
+/// unread** toggle (a counter-clockwise arrow), so unmarking never
+/// requires opening the reading view. Returns which control was clicked.
+pub fn lesson_row(
+    ui: &mut egui::Ui,
+    p: &super::theme::Palette,
+    lesson: &LessonRow,
+    action: Option<LessonAction>,
+) -> LessonRowClick {
+    let mut clicks = LessonRowClick::default();
+    ui.horizontal(|ui| {
+        lesson_badges(ui, p, lesson);
+        ui.label(egui::RichText::new(&lesson.title).color(p.text));
+        ui.weak(format!("· {}", lesson.lesson_id));
+        for tag in &lesson.tags {
+            ui.add_space(2.0);
+            super::charts::badge(ui, tag, p.weak_text, p);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // Right-to-left: the action button ends up rightmost, the
+            // unread toggle left of it.
+            if let Some((icon, label)) = action
+                && ui.small_button(format!("{icon}  {label}")).clicked()
+            {
+                clicks.action = true;
+            }
+            if lesson.read {
+                let resp = ui
+                    .small_button(egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE)
+                    .on_hover_text("Mark as unread");
+                if resp.clicked() {
+                    clicks.unread = true;
+                }
+            }
+        });
+    });
+    clicks
+}
+
+/// Horizontal breathing room for a table body: wraps the grid (or scroll
+/// area) so the striped rows and cell text stop short of the enclosing
+/// card's border instead of touching it.
+///
+/// A margin frame rather than horizontal spacers: a nested `ScrollArea`
+/// inside a horizontal layout can't measure its desired height (the row
+/// height depends on the child and vice versa), which clamps it to ~one
+/// row. A frame keeps the vertical layout intact.
+pub fn table_padding(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(8, 0))
+        .show(ui, |ui| add(ui));
+}
+
+/// Render the input widgets for one exercise's kind.
+///
+/// Returns `true` when a **single-choice** kind (`multiple_choice`,
+/// `true_false`) had a pick *change* this frame (mouse) — under the fast
+/// cycle the app may submit on it directly. Consumes `focus_pending`: the
+/// text kinds request keyboard focus on their first answer field once, so
+/// typing can start without a click (DECISIONS "Exercise cycle").
+pub fn exercise_widgets(
+    ui: &mut egui::Ui,
+    app: &mut LearnApp,
+    exercise: &Exercise,
+    display: DisplayOrder<'_>,
+    inputs: &mut AnswerInputs,
+    flashcard_revealed: &mut bool,
+    focus_pending: &mut bool,
+) -> bool {
+    let mut pick = false;
+    match &exercise.kind {
+        ExerciseKind::MultipleChoice { options, .. } => {
+            choice_widget(ui, options, display, inputs, &mut pick);
+        }
+        ExerciseKind::MultiSelect { options, .. } => {
+            multi_select_widget(ui, options, display, inputs);
+        }
+        ExerciseKind::TrueFalse { .. } => {
+            ui.horizontal(|ui| {
+                let t = ui.radio_value(&mut inputs.bool_answer, Some(true), "True");
+                let f = ui.radio_value(&mut inputs.bool_answer, Some(false), "False");
+                pick = t.changed() || f.changed();
+            });
+        }
+        ExerciseKind::Numeric { unit, .. } => numeric_widget(ui, unit, inputs, focus_pending),
+        ExerciseKind::FillBlank { slots } => fill_blank_widget(ui, slots, inputs, focus_pending),
+        ExerciseKind::FreeText { .. } => free_text_widget(ui, inputs, focus_pending),
+        ExerciseKind::Order { items, .. } => order_widget(ui, items, inputs),
+        ExerciseKind::Match { pairs } => match_widget(ui, pairs, display, inputs),
+        ExerciseKind::Flashcard { front, back } => {
+            flashcard_widget(ui, app, front, back, inputs, flashcard_revealed);
+        }
+    }
+    pick
+}
+
+/// `multiple_choice`: one radio per displayed option (display order).
+/// Marks `pick` when a selection changed this frame (fast-cycle submit).
+fn choice_widget(
+    ui: &mut egui::Ui,
+    options: &[String],
+    display: DisplayOrder<'_>,
+    inputs: &mut AnswerInputs,
+    pick: &mut bool,
+) {
+    let identity: Vec<usize> = (0..options.len()).collect();
+    let order: &[usize] = display.options.unwrap_or(&identity);
+    for &idx in order {
+        // Safety of the index: the engine builds display orders from option counts.
+        let Some(option) = options.get(idx) else {
+            continue;
+        };
+        let resp = ui.radio_value(
+            &mut inputs.selected_option,
+            Some(order.position(idx)),
+            option,
+        );
+        if resp.changed() {
+            *pick = true;
+        }
+    }
+}
+
+/// `multi_select`: a checkbox per displayed option.
+fn multi_select_widget(
+    ui: &mut egui::Ui,
+    options: &[String],
+    display: DisplayOrder<'_>,
+    inputs: &mut AnswerInputs,
+) {
+    let identity: Vec<usize> = (0..options.len()).collect();
+    let order: &[usize] = display.options.unwrap_or(&identity);
+    for &idx in order {
+        let Some(option) = options.get(idx) else {
+            continue;
+        };
+        let pos = order.position(idx);
+        let mut checked = inputs.selected_options.contains(&pos);
+        if ui.checkbox(&mut checked, option).changed() {
+            if checked {
+                inputs.selected_options.push(pos);
+            } else {
+                inputs.selected_options.retain(|&p| p != pos);
+            }
+        }
+    }
+}
+
+/// `numeric`: a text field; a non-numeric entry keeps Submit disabled.
+/// Takes keyboard focus once when `focus_pending` (fast cycle).
+fn numeric_widget(
+    ui: &mut egui::Ui,
+    unit: &Option<String>,
+    inputs: &mut AnswerInputs,
+    focus_pending: &mut bool,
+) {
+    let hint = unit.as_deref().unwrap_or("number");
+    let parsed = inputs.numeric_input.trim().parse::<f64>().ok();
+    let resp = ui.add(
+        egui::TextEdit::singleline(&mut inputs.numeric_input)
+            .hint_text(format!("number{hint}"))
+            .desired_width(220.0),
+    );
+    if *focus_pending {
+        resp.request_focus();
+        *focus_pending = false;
+    }
+    if !inputs.numeric_input.trim().is_empty() && parsed.is_none() {
+        ui.weak("→ a number, e.g. 42.5");
+    }
+}
+
+/// `fill_blank`: one text field per slot. The prompt shows `___` blanks
+/// ([`Exercise::display_prompt`](learn_core::model::course::Exercise::display_prompt));
+/// the fields are labelled "Answer" (single) / "Answer 1…N" (multiple) in
+/// the order their blanks appear in the prompt. The **first** slot takes
+/// keyboard focus once when `focus_pending` (fast cycle).
+fn fill_blank_widget(
+    ui: &mut egui::Ui,
+    slots: &[learn_core::model::course::FillBlankSlot],
+    inputs: &mut AnswerInputs,
+    focus_pending: &mut bool,
+) {
+    for i in 0..slots.len() {
+        // ExerciseUi::new seeds one entry per slot; a mismatch means stale
+        // state — re-pad defensively.
+        if inputs.fill_blanks.len() <= i {
+            inputs.fill_blanks.push(String::new());
+        }
+        let label = if slots.len() > 1 {
+            format!("Answer {}", i + 1)
+        } else {
+            "Answer".to_string()
+        };
+        ui.horizontal(|ui| {
+            ui.label(format!("{label}:"));
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut inputs.fill_blanks[i])
+                    .hint_text(&label)
+                    .desired_width(240.0),
+            );
+            if *focus_pending {
+                resp.request_focus();
+                *focus_pending = false;
+            }
+        });
+    }
+}
+
+/// `free_text`: a multiline field. Takes keyboard focus once when
+/// `focus_pending` (fast cycle); Ctrl/Cmd+Enter submits (plain Enter types
+/// newlines).
+fn free_text_widget(
+    ui: &mut egui::Ui,
+    inputs: &mut AnswerInputs,
+    focus_pending: &mut bool,
+) {
+    let resp = ui.add(
+        egui::TextEdit::multiline(&mut inputs.free_text)
+            .hint_text("Your answer")
+            .desired_rows(4)
+            .desired_width(f32::INFINITY),
+    );
+    if *focus_pending {
+        resp.request_focus();
+        *focus_pending = false;
+    }
+}
+
+/// `order`: the displayed items with ↑/↓ buttons; the arrangement is stored
+/// as canonical item indices, submitted as item strings.
+fn order_widget(ui: &mut egui::Ui, items: &[String], inputs: &mut AnswerInputs) {
+    let len = inputs.order_current.len();
+    for pos in 0..len {
+        let label = inputs
+            .order_current
+            .get(pos)
+            .and_then(|&i| items.get(i))
+            .map(String::as_str)
+            .unwrap_or("?");
+        ui.horizontal(|ui| {
+            ui.label(format!("{}.", pos + 1));
+            ui.label(label);
+            if pos > 0 && ui.small_button("↑").clicked() {
+                inputs.order_current.swap(pos, pos - 1);
+            }
+            if pos + 1 < len && ui.small_button("↓").clicked() {
+                inputs.order_current.swap(pos, pos + 1);
+            }
+        });
+    }
+}
+
+/// `match`: one dropdown per displayed left, offering every displayed right.
+fn match_widget(
+    ui: &mut egui::Ui,
+    pairs: &[learn_core::model::course::MatchPair],
+    display: DisplayOrder<'_>,
+    inputs: &mut AnswerInputs,
+) {
+    let (Some(lefts), Some(rights)) = (display.lefts, display.rights) else {
+        return; // not served through the engine — nothing to show.
+    };
+    for (lpos, &lidx) in lefts.iter().enumerate() {
+        let Some(left) = pairs.get(lidx) else {
+            continue;
+        };
+        let chosen = inputs.match_choices.get(lpos).copied().flatten();
+        let selected_text = chosen
+            .and_then(|rpos| rights.get(rpos))
+            .and_then(|&ridx| pairs.get(ridx))
+            .map(|p| p.right.clone())
+            .unwrap_or_else(|| "— choose —".to_string());
+        ui.horizontal(|ui| {
+            ui.add_sized([240.0, 0.0], egui::Label::new(&left.left));
+            egui::ComboBox::from_id_salt(("match-right", lpos))
+                .selected_text(selected_text)
+                .show_ui(ui, |ui| {
+                    for (rpos, &ridx) in rights.iter().enumerate() {
+                        let Some(right) = pairs.get(ridx) else {
+                            continue;
+                        };
+                        if ui
+                            .selectable_label(chosen == Some(rpos), &right.right)
+                            .clicked()
+                            && let Some(slot) = inputs.match_choices.get_mut(lpos)
+                        {
+                            *slot = Some(rpos);
+                        }
+                    }
+                });
+        });
+    }
+}
+
+/// `flashcard`: front → *Reveal* → back + self-grade buttons (the grade
+/// buttons submit directly; no Submit row).
+#[allow(clippy::too_many_arguments)]
+fn flashcard_widget(
+    ui: &mut egui::Ui,
+    app: &mut LearnApp,
+    front: &str,
+    back: &str,
+    inputs: &mut AnswerInputs,
+    revealed: &mut bool,
+) {
+    app.markdown(ui, front);
+    ui.add_space(6.0);
+    if !*revealed {
+        if ui.button("Reveal").clicked() {
+            *revealed = true;
+        }
+        return;
+    }
+    app.markdown(ui, back);
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        for (label, rating) in [
+            ("Again", Rating::Again),
+            ("Hard", Rating::Hard),
+            ("Good", Rating::Good),
+            ("Easy", Rating::Easy),
+        ] {
+            if ui.button(label).clicked() {
+                inputs.self_grade = Some(rating);
+            }
+        }
+    });
+}
+
+/// Position of `idx` in a display order (the engine always builds these from
+/// full permutations, so a miss means stale state — treated as "nowhere").
+trait PositionOf {
+    fn position(&self, idx: usize) -> usize;
+}
+
+impl PositionOf for [usize] {
+    fn position(&self, idx: usize) -> usize {
+        self.iter().position(|&i| i == idx).unwrap_or(usize::MAX)
+    }
+}

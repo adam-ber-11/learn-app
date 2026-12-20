@@ -1,0 +1,93 @@
+# AGENTS.md
+
+## What this is
+
+`learn_app` — a Rust app that guides the user through studies: self-contained
+TOML course files define exercises; the app tracks progress (FSRS spaced
+repetition) and adaptively selects what to do next. **GUI-first**: bare
+`learn` opens the egui GUI; subcommands (`learn session`, `learn stats`, …)
+are the CLI for scripting/CI.
+
+## Current status
+
+**Pre-publish (v0.1.0).** Workspace split + GUI-first entry + FSRS
+scheduler + M9 lessons + the pre-publish review pass (CLI parity commands,
+shared orphan pruning, WAL + busy timeout, local-day analytics, repo/doc
+hygiene — details in `ROADMAP.md`). Three crates:
+
+- **`crates/learn-core`** — the UI-agnostic core: course model, TOML
+  loader/validation, graders for all 9 kinds, FSRS engine, SQLite storage
+  (WAL + busy timeout, transactional `user_version` migrations), JSON
+  export, the backup bundle (database copy + everything zip), orphan-row
+  pruning, progress analytics, path config (defaults = platform app-data
+  dir via `directories` — `$XDG_DATA_HOME/learn_app` /
+  `~/Library/Application Support/learn_app` / `%APPDATA%\learn_app` —
+  holding `learn_app.db` + `courses/`), and the pure typed-line parser.
+- **`crates/learn-gui`** — the egui front end: course picker, full session
+  flow, markdown rendering, hints, feedback, summaries, dashboard, course
+  browser, Read tab, history, settings, nine themes, LaTeX. Exposes
+  `learn_gui::run(courses, db_path, courses_dir)`.
+- **Root `learn_app`** — the `learn` binary: clap CLI commands + the
+  GUI launch path (feature `gui`, **on by default**;
+  `--no-default-features` builds headless).
+
+**297 tests** (theme builders, prefs/import/analytics, engine `study` +
+wall-clock sessions, FSRS scheduler invariants, the M8 adaptive practice
+feed, lesson read/unread tracking + lesson-prerequisite gating, orphan-row
+pruning, migration upgrade chains, double-submit/double-begin bookkeeping,
+spec-error + display-shuffle parsing, local-offset bucketing, the fast
+exercise cycle's auto-advance / submit-on-pick / auto-focus prefs, the
+reader's auto-mark edge triggers, locked-status badges, backup/restore
+round-trips, CLI functional round-trips, GUI screen flow + headless render
+tests that compare PNG baselines), clippy-clean (default **and**
+`--no-default-features`).
+
+**Next: backlog picks** — LLM-assisted `free_text` grading or
+`kind = "code"` exercises, or per-user FSRS parameter fitting (see
+`ROADMAP.md`). The engine is UI-agnostic, so the GUI plugs into the same
+`Engine`/`NextUp`/`Feedback` API.
+
+## Read these before writing code
+
+| File | What it covers |
+|---|---|
+| `docs/FORMAT.md` | Course file format — authoritative spec |
+| `docs/INSTRUCTIONS.md` | The LLM course-authoring brief (self-contained; keep it in sync with FORMAT.md) |
+| `docs/ARCHITECTURE.md` | Layering, crate layout, SQLite schema, dependencies, milestones |
+| `docs/DECISIONS.md` | Locked decisions + open items — check before changing any design choice |
+| `docs/CONVENTIONS.md` | Code/repo conventions and per-milestone definition of done |
+| `docs/HISTORY.md` | Archived milestone detail (M1 → M6c) |
+| `ROADMAP.md` | Implementation state and what comes next (backlog) |
+| `CHANGELOG.md` | Release notes — Keep a Changelog format |
+| `courses/*.toml` | Dev/test fixtures — `math.toml`, `english.toml`, `logic.toml`, `theory.toml`; together they exercise every exercise kind + the lessons-only edge case, and `validate` must accept them cleanly |
+
+## Commands
+
+```sh
+cargo build && cargo test --workspace && cargo clippy --workspace --all-targets
+cargo run                          # bare `learn` → GUI (no display ⇒ help + hint)
+cargo run -- validate              # lint courses/*.toml
+cargo run -- session --course math # play a session (stdin/stdout)
+cargo run -- session --practice --goal 20   # adaptive practice, 20 attempts
+cargo run -- sessions               # recorded sessions (history)
+cargo run -- stats --course math
+cargo run -- lessons                # lesson read/unread state
+cargo run -- lesson math math-lesson-1 --mark-read
+cargo run -- reset --course math --yes
+cargo run -- export                  # writes <app data dir>/snapshot.json
+cargo run -- backup --out b.zip     # full backup (default: timestamped zip)
+cargo run -- import b.zip           # restore (or merge a .json snapshot)
+cargo run -- settings                # list prefs; `settings set KEY VALUE`
+cargo build --no-default-features  # headless build (no egui/wgpu)
+LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline render PNGs
+```
+
+## Non-negotiables
+
+- `learn-core`'s engine/grading/parse/model never import UI crates and never
+  touch stdin/stdout; the GUI and CLI drive them via `Engine`/`NextUp`/
+  `Feedback`.
+- Changing the format ⇒ update `docs/FORMAT.md` **and** the fixture courses
+  in the same commit.
+- Every milestone ends green: tests, clippy (default **and**
+  `--no-default-features`), the fixture courses validate.

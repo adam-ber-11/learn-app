@@ -1,0 +1,48 @@
+# Reading-only sample course — lessons without exercises (the lessons-only
+# edge case from FORMAT.md §3). Used by the loader/validate tests and as an
+# authoring example: a course may carry lessons only, exercises only, or both.
+
+[course]
+id = "theory"
+title = "Reading-only Sample"
+version = 1
+tags = ["sample", "theory"]
+
+# ---------------------------------------------------------------- lesson
+
+[[lesson]]
+id = "th-lesson-1"
+title = "How lessons work"
+tags = ["reading"]
+body = """
+A **lesson** is a piece of theory: Markdown text the learner reads before
+practising. Lessons are never graded — the app only tracks whether each
+lesson has been *read*.
+
+Lessons support the same rich text as exercise prompts:
+
+- fenced code blocks,
+- $LaTeX$ math like $E = mc^2$,
+- lists and **emphasis**.
+
+## Why read first?
+
+An exercise's `prerequisites` may reference a lesson id — the exercise then
+unlocks once that lesson is *read*. Authors use it to gate practice on the
+theory it assumes.
+"""
+
+# ---------------------------------------------------------------- lesson
+
+[[lesson]]
+id = "th-lesson-2"
+title = "How lesson progress is tracked"
+body = """
+Marking a lesson as read happens in the app's Read tab: open the lesson
+and press **Mark as read** — or simply scroll to the end of the lesson and
+it is marked for you.
+
+Read state survives schedule resets (`learn reset`) and travels with the
+course through merges and backups. Editing a lesson's text does *not* mark
+it unread again; the app only badges it as *updated* since you read it.
+"""

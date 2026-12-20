@@ -1,0 +1,28 @@
+[package]
+name = "learn-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "UI-agnostic core of learn_app: course model, TOML loader, graders, FSRS engine, storage"
+license = "MIT"
+repository = "https://github.com/adam-ber-11/learn-app"
+keywords = ["study", "spaced-repetition", "fsrs", "flashcards"]
+categories = ["education"]
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+directories.workspace = true
+fsrs.workspace = true
+rand.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+# `preserve_order` keeps the GUI's course dump in insertion order
+# (`loader::dump`) instead of alphabetical.
+toml = { workspace = true, features = ["preserve_order"] }
+uuid.workspace = true
+zip.workspace = true

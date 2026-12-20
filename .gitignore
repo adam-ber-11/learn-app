@@ -1,0 +1,11 @@
+# Build output
+/target
+
+# App data (SQLite progress store, WAL sidecars, JSON exports)
+/data
+
+# Editor / OS noise
+*.swp
+.DS_Store
+.idea/
+.vscode/

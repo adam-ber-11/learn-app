@@ -1,0 +1,70 @@
+[workspace]
+members = ["crates/learn-core", "crates/learn-gui"]
+
+[workspace.dependencies]
+# Shared dependency versions — one pin for the whole workspace.
+anyhow = "1.0.105"
+directories = "6.0.0"
+chrono = { version = "0.4.46", features = ["serde"] }
+fsrs = "7.0.0"
+clap = { version = "4.6.10", features = ["derive"] }
+eframe = "0.38"
+egui-phosphor = "0.15.0"
+egui_commonmark = "0.27"
+egui_kittest = { version = "0.38.1", features = ["eframe", "wgpu", "snapshot"] }
+latex-rust = { version = "3.0.3", features = ["png"] }
+png = "0.18.1"
+rfd = "0.18"
+rand = "0.10.5"
+regex = "1.13.2"
+rusqlite = { version = "0.44.0", features = ["bundled", "backup"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+toml = "1.2.3"
+uuid = { version = "1.29.3", features = ["v4"] }
+zip = { version = "9", default-features = false, features = ["deflate", "chrono"] }
+
+learn-core = { path = "crates/learn-core" }
+learn-gui = { path = "crates/learn-gui" }
+
+[package]
+name = "learn_app"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Guided study app: TOML courses, FSRS spaced repetition, adaptive exercise selection"
+license = "MIT"
+repository = "https://github.com/adam-ber-11/learn-app"
+keywords = ["study", "spaced-repetition", "fsrs", "flashcards", "education"]
+categories = ["education"]
+
+[lib]
+name = "learn_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "learn"
+path = "src/main.rs"
+
+[features]
+default = ["gui"]
+# The GUI is the primary interface: bare `learn` launches it. Headless
+# builds (CI, servers) pass `--no-default-features` and skip the
+# egui/wgpu stack entirely.
+gui = ["dep:learn-gui"]
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+learn-core.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+learn-gui = { workspace = true, optional = true }
+
+[dev-dependencies]
+uuid.workspace = true

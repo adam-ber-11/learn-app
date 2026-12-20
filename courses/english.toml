@@ -1,0 +1,145 @@
+# Simple English vocabulary course — synonyms, antonyms, word classes.
+# Split out of the original demo fixture (see docs/FORMAT.md).
+
+[course]
+id = "english"
+title = "Simple English Vocabulary"
+version = 1
+tags = ["english", "vocabulary"]
+
+# ---------------------------------------------------------------- lessons
+
+[[lesson]]
+id = "en-lesson-1"
+title = "Word classes: naming words and doing words"
+tags = ["theory"]
+body = """
+Every English word belongs to a **word class** (part of speech). The two
+biggest families:
+
+- **Nouns** name people, places, things or ideas — *dog*, *river*,
+  *freedom*.
+- **Verbs** name actions or states — *run*, *be*, *seem*.
+
+**Adverbs** usually modify verbs and often end in *-ly*: *quickly*,
+*gently*. Recognising the class tells you how a word behaves in a
+sentence — *quickly* answers "how?", never "what?".
+
+## Synonyms and antonyms
+
+A **synonym** means nearly the same as another word (*begin* / *start*);
+an **antonym** means nearly the opposite (*hot* / *cold*). Vocabulary
+grows fastest in pairs: learn a word together with its synonym *and* its
+antonym.
+"""
+
+# ---------------------------------------------------------------- flashcard
+
+[[exercise]]
+id = "en-001"
+kind = "flashcard"
+front = """
+What does **happy** mean?
+"""
+back = """
+Feeling or showing pleasure and contentment.
+Synonym: *glad*. Antonym: *sad*.
+"""
+difficulty = 1
+tags = ["vocabulary", "recall"]
+
+# ---------------------------------------------------------------- multiple_choice
+
+[[exercise]]
+id = "en-002"
+kind = "multiple_choice"
+prompt = """
+Which word is a synonym of **begin**?
+"""
+explanation = """
+"Begin" and "start" mean the same thing. "Finish" and "stop" are
+opposites; "wait" is unrelated.
+"""
+options = ["finish", "start", "wait", "stop"]
+answer = "start"
+difficulty = 1
+hints = ["Think of the opposite of *end*."]
+
+# ---------------------------------------------------------------- multi_select
+
+[[exercise]]
+id = "en-003"
+kind = "multi_select"
+prompt = """
+Select **every** word that names an animal.
+"""
+explanation = """
+"Dog" and "horse" are animals. A chair is furniture, a river is water,
+an apple is fruit.
+"""
+options = ["dog", "chair", "horse", "river", "apple"]
+answers = ["dog", "horse"]
+difficulty = 1
+
+# ---------------------------------------------------------------- fill_blank
+
+[[exercise]]
+id = "en-004"
+kind = "fill_blank"
+prompt = """
+The opposite of *hot* is {{blank}}.
+"""
+explanation = """
+Hot ↔ cold. Similar pairs: big ↔ small, up ↔ down.
+"""
+answers = ["cold"]
+difficulty = 1
+
+# ---------------------------------------------------------------- match
+
+[[exercise]]
+id = "en-005"
+kind = "match"
+prompt = """
+Match each word to its meaning.
+"""
+explanation = """
+"Enormous" = very big; "ancient" = very old; "noisy" = making much sound.
+"""
+pairs = [
+  { left = "enormous", right = "very big" },
+  { left = "ancient", right = "very old" },
+  { left = "noisy", right = "making much sound" },
+]
+difficulty = 2
+
+# ---------------------------------------------------------------- free_text
+
+[[exercise]]
+id = "en-006"
+kind = "free_text"
+prompt = """
+In one word: what is the past tense of *go*?
+"""
+explanation = """
+Go → went (an irregular verb).
+"""
+answers = ["went"]
+grading = { normalize = true, case_sensitive = false, trim = true }
+difficulty = 1
+
+# ---------------------------------------------------------------- true_false
+
+[[exercise]]
+id = "en-007"
+kind = "true_false"
+prompt = """
+True or false: *quickly* is an adverb.
+"""
+explanation = """
+True — the *-ly* ending often marks adverbs; "quickly" modifies verbs
+("runs quickly").
+"""
+answer = true
+difficulty = 2
+prerequisites = ["en-lesson-1"]
