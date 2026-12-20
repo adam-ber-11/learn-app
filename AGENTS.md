@@ -91,3 +91,9 @@ LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline render PNGs
   in the same commit.
 - Every milestone ends green: tests, clippy (default **and**
   `--no-default-features`), the fixture courses validate.
+- Dependencies have a 5-day cooldown (`.cargo/config.toml`, Cargo ≥ 1.100):
+  resolutions skip versions published in the last 5 days (supply-chain
+  buffer; `Cargo.lock` entries are exempt). For an urgent fix to a too-new
+  crate: `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p
+  <crate> --precise <ver>`. Don't bump `global-min-publish-age` past what
+  the current lockfile tolerates without checking `cargo update --dry-run`.
