@@ -84,6 +84,14 @@ LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline render PNGs
 
 ## Non-negotiables
 
+- **Git Safety:** You are working in a Git repository where `origin` has
+  write access. Follow these rules strictly:
+  - **Do not alter repository state:** Never run commands that permanently
+    change the repository (e.g., committing, resetting, or deleting branches).
+  - **Local changes require permission:** Only modify the local repository
+    if the user explicitly asks you to.
+  - **Never push:** Running `git push` or modifying the remote repository is
+    strictly forbidden under any circumstances.
 - `learn-core`'s engine/grading/parse/model never import UI crates and never
   touch stdin/stdout; the GUI and CLI drive them via `Engine`/`NextUp`/
   `Feedback`.
