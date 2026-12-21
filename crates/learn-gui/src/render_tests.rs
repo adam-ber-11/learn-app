@@ -173,6 +173,13 @@ fn seed(courses: &[Course], db: &Path) {
 /// - otherwise the frame must match within a small pixel tolerance
 ///   (identical size, ≤ 0.5% differing pixels) — a real layout regression
 ///   fails the test instead of silently rewriting history.
+///
+/// Baselines are **per OS**: the wgpu rasterizers differ enough across
+/// backends (Vulkan/llvmpipe vs D3D12/WARP) that one PNG set cannot serve
+/// both — Windows compares against `<name>-windows.png`, every other OS
+/// against the unsuffixed file. A missing set self-baselines on the first
+/// run; the `Snapshots` workflow (`.github/workflows/snapshots.yml`)
+/// regenerates both sets and commits them.
 fn snapshot(harness: &mut Harness<LearnApp>, name: &str) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
     std::fs::create_dir_all(&dir).expect("snapshots dir");
@@ -187,7 +194,8 @@ fn snapshot(harness: &mut Harness<LearnApp>, name: &str) {
         "{name}: rendered too small"
     );
 
-    let path = dir.join(format!("{name}.png"));
+    let os_suffix = if cfg!(windows) { "-windows" } else { "" };
+    let path = dir.join(format!("{name}{os_suffix}.png"));
     let overwrite = std::env::var("LEARN_SNAPSHOTS").is_ok_and(|v| v == "overwrite");
     if overwrite || !path.exists() {
         img.save(&path).expect("save snapshot");

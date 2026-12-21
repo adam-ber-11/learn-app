@@ -1,0 +1,91 @@
+name: Snapshots
+
+# Regenerates the render-test PNG baselines on both CI operating systems
+# and commits whatever changed. Run it after an intentional UI change
+# (or to capture a new OS's baseline set — Windows self-baselines
+# `<name>-windows.png` on its first render-test run).
+on:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  regen:
+    name: regen (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: snapshots-${{ matrix.os }}
+
+      # The ubuntu runner has no GPU: the render tests need a Vulkan ICD.
+      - name: install software Vulkan (render tests)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+
+      - name: cargo test (overwrite baselines)
+        env:
+          LEARN_SNAPSHOTS: overwrite
+        run: cargo test -p learn-gui --lib
+
+      - name: pack the snapshots
+        shell: bash
+        run: tar -czf snapshots.tar.gz -C crates/learn-gui/tests/snapshots .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshots-${{ matrix.os }}
+          path: snapshots.tar.gz
+
+  commit:
+    name: commit
+    needs: regen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: snapshots-ubuntu-latest
+          path: snap-linux
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: snapshots-windows-latest
+          path: snap-windows
+
+      - name: merge the sets and commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p snap-linux/x snap-windows/x
+          tar -xzf snap-linux/snapshots.tar.gz -C snap-linux/x
+          tar -xzf snap-windows/snapshots.tar.gz -C snap-windows/x
+          # The unsuffixed set is the Linux/macOS truth; Windows only owns
+          # its `-windows.png` files.
+          cp snap-linux/x/*.png crates/learn-gui/tests/snapshots/
+          cp snap-windows/x/*-windows.png crates/learn-gui/tests/snapshots/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add crates/learn-gui/tests/snapshots
+          if git diff --cached --quiet; then
+            echo "no snapshot changes"
+            exit 0
+          fi
+          git commit -m "Rebaseline render snapshots (${{ github.ref_name }})"
+          git push
