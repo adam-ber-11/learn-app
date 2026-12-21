@@ -1004,6 +1004,46 @@ fn renders_with_no_courses() {
     std::fs::remove_file(&db).ok();
 }
 
+/// The Exercise picker's Select all / Select none shortcuts drive the
+/// per-course checkboxes (and therefore the Start-session button's
+/// enabled state).
+#[test]
+fn picker_select_all_and_select_none_toggle_every_course() {
+    let courses = fixture_courses(); // math + english
+    let db = temp_db("select-all");
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Exercise;
+    harness.step();
+    assert!(
+        harness.state().selected.iter().all(|&b| b),
+        "every course starts selected"
+    );
+
+    // With everything selected, "Select all" is disabled and "Select
+    // none" is the actionable one.
+    harness.get_by_label_contains("Select none").click();
+    harness.step();
+    assert!(
+        harness.state().selected.iter().all(|&b| !b),
+        "Select none clears every checkbox"
+    );
+
+    harness.get_by_label_contains("Select all").click();
+    harness.step();
+    assert!(
+        harness.state().selected.iter().all(|&b| b),
+        "Select all re-selects every course"
+    );
+
+    std::fs::remove_file(&db).ok();
+}
+
 /// Narrow-window regression (settings): the row layouts wrap instead of
 /// overflowing — the knobs' hint text and the export buttons drop to the
 /// next line rather than getting cropped at the card edge.

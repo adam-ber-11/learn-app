@@ -1324,6 +1324,33 @@ impl LearnApp {
             return Phase::Picking;
         }
 
+        // Selection shortcuts: a count plus right-aligned "Select all" /
+        // "Select none" buttons. Each is disabled once it has nothing left
+        // to do, so they can never fight the per-course checkboxes.
+        let count = self.selected.iter().filter(|&&b| b).count();
+        let total = self.courses.len();
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let all_on = count == total;
+                let select_all =
+                    egui::Button::new(format!("{}  Select all", egui_phosphor::regular::CHECKS))
+                        .small();
+                if ui.add_enabled(!all_on, select_all).clicked() {
+                    self.selected.fill(true);
+                }
+                let select_none = egui::Button::new(format!(
+                    "{}  Select none",
+                    egui_phosphor::regular::CHECK_SQUARE_OFFSET
+                ))
+                .small();
+                if ui.add_enabled(count > 0, select_none).clicked() {
+                    self.selected.fill(false);
+                }
+                ui.weak(format!("{count} of {total} selected"));
+            });
+        });
+        ui.add_space(2.0);
+
         let due = self.due_counts();
         let lesson_reads = self.lesson_read_counts();
         // Reserve the bottom bar (start/practice buttons + the open
