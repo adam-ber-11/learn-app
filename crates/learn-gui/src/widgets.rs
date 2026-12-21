@@ -44,10 +44,7 @@ pub fn table_row_end(ui: &mut egui::Ui) {
 fn row_edge_cell(ui: &mut egui::Ui, width: f32) {
     // A sized empty label, not `add_space`: egui 0.38 rejects spaces in a
     // grid layout ("add_space makes no sense in a grid layout").
-    ui.add_sized(
-        [width, 0.0],
-        egui::Label::new("").selectable(false),
-    );
+    ui.add_sized([width, 0.0], egui::Label::new("").selectable(false));
 }
 
 /// Render one shared table header row: a leading [`table_row_start`] spacer
@@ -324,11 +321,7 @@ fn fill_blank_widget(
 /// `free_text`: a multiline field. Takes keyboard focus once when
 /// `focus_pending` (fast cycle); Ctrl/Cmd+Enter submits (plain Enter types
 /// newlines).
-fn free_text_widget(
-    ui: &mut egui::Ui,
-    inputs: &mut AnswerInputs,
-    focus_pending: &mut bool,
-) {
+fn free_text_widget(ui: &mut egui::Ui, inputs: &mut AnswerInputs, focus_pending: &mut bool) {
     let resp = ui.add(
         egui::TextEdit::multiline(&mut inputs.free_text)
             .hint_text("Your answer")

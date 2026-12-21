@@ -45,7 +45,9 @@ use uuid::Uuid;
 use crate::grading::{Grade, UserAnswer, grade};
 use crate::hash::{content_hash, course_hash, course_hash_of_content, lesson_content_hash};
 use crate::model::course::{Course, Exercise, ExerciseKind, Lesson};
-use crate::model::progress::{Attempt, LessonState, Rating, Session, SrsState, exercise_key, lesson_key};
+use crate::model::progress::{
+    Attempt, LessonState, Rating, Session, SrsState, exercise_key, lesson_key,
+};
 use crate::storage::db;
 use crate::storage::orphan::prune_orphans;
 use crate::storage::repo::{
@@ -363,10 +365,7 @@ impl Engine {
     /// attempts graded in the recorded session). The seen set is cleared,
     /// so each practice run starts from a full pool.
     pub fn start_practice(&mut self, goal: PracticeGoal, include_new: bool) {
-        self.practice = Some(PracticeConfig {
-            goal,
-            include_new,
-        });
+        self.practice = Some(PracticeConfig { goal, include_new });
         self.seen.clear();
     }
 
@@ -465,7 +464,11 @@ impl Engine {
 
     /// The stored [`LessonState`] row for one lesson (read state), if any —
     /// `None` means the lesson is unread.
-    pub fn lesson_state(&self, course_id: &str, lesson_id: &str) -> anyhow::Result<Option<LessonState>> {
+    pub fn lesson_state(
+        &self,
+        course_id: &str,
+        lesson_id: &str,
+    ) -> anyhow::Result<Option<LessonState>> {
         Ok(SqliteLessons::new(&self.conn).get(&lesson_key(course_id, lesson_id))?)
     }
 
@@ -496,7 +499,14 @@ impl Engine {
     /// Mark a lesson unread again (deletes its read row; a never-read
     /// lesson is a no-op).
     pub fn mark_unread(&mut self, course_id: &str, lesson_id: &str) -> anyhow::Result<()> {
-        write_lesson_read(&self.courses, &self.conn, course_id, lesson_id, false, self.now)
+        write_lesson_read(
+            &self.courses,
+            &self.conn,
+            course_id,
+            lesson_id,
+            false,
+            self.now,
+        )
     }
 
     /// Every stored [`LessonState`] row (the read lessons), ordered by key.
@@ -518,7 +528,6 @@ impl Engine {
             })
             .collect())
     }
-
 
     /// Pick and present the next exercise: due reviews first (overdue-first),
     /// then new introductions while `new_served < config.daily_new`.
@@ -559,7 +568,9 @@ impl Engine {
                 Selection::New(ex) => (ex.clone(), true),
                 Selection::Review(ex) => (ex.clone(), false),
             };
-            return self.serve(&course_id, &exercise, is_new, false, false).map(Some);
+            return self
+                .serve(&course_id, &exercise, is_new, false, false)
+                .map(Some);
         }
         Ok(None)
     }
@@ -644,12 +655,12 @@ impl Engine {
         // Natural exhaustion (ClearWeak): nothing left that is weak or
         // unresolved. New introductions and the filler stage may still
         // run.
-        let exhausted = self.practice.is_some_and(|p| p.goal == PracticeGoal::ClearWeak)
+        let exhausted = self
+            .practice
+            .is_some_and(|p| p.goal == PracticeGoal::ClearWeak)
             && order.is_empty();
 
-        if !exhausted
-            && let Some(nu) = self.serve_feed_item(order.first())?
-        {
+        if !exhausted && let Some(nu) = self.serve_feed_item(order.first())? {
             return Ok(Some(nu));
         }
 
@@ -709,7 +720,10 @@ impl Engine {
     /// resolved discount) and hand it to [`Engine::serve`] as an early
     /// (weak-spot or filler) presentation. `None` when the item's exercise
     /// is not among the loaded courses (defensive).
-    fn serve_feed_item(&mut self, item: Option<&scheduler::WeakItem>) -> anyhow::Result<Option<NextUp>> {
+    fn serve_feed_item(
+        &mut self,
+        item: Option<&scheduler::WeakItem>,
+    ) -> anyhow::Result<Option<NextUp>> {
         let Some(item) = item else {
             return Ok(None);
         };
@@ -855,12 +869,8 @@ impl Engine {
     /// Hash every loaded lesson once ([`Engine::lesson_hashes`]) — the
     /// lesson twin of [`build_hash_cache`](Self::build_hash_cache).
     fn build_lesson_hash_cache(&mut self) {
-        let mut hashes = HashMap::with_capacity(
-            self.courses
-                .iter()
-                .map(|c| c.lessons.len())
-                .sum::<usize>(),
-        );
+        let mut hashes =
+            HashMap::with_capacity(self.courses.iter().map(|c| c.lessons.len()).sum::<usize>());
         for course in &self.courses {
             for lesson in &course.lessons {
                 hashes.insert(

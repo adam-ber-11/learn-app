@@ -528,8 +528,11 @@ impl LearnApp {
     /// per change). Values are copied out so the connection closure owns
     /// them — the same shape as the scheduling knobs' save path.
     pub(crate) fn persist_cycle_prefs(&mut self) -> anyhow::Result<()> {
-        let (feedback, pick, focus) =
-            (self.cycle_feedback, self.cycle_pick_submit, self.cycle_focus);
+        let (feedback, pick, focus) = (
+            self.cycle_feedback,
+            self.cycle_pick_submit,
+            self.cycle_focus,
+        );
         self.with_conn(move |conn| {
             let prefs = SqlitePrefs::new(conn);
             prefs.set(PREF_CYCLE_FEEDBACK, feedback.value())?;
@@ -546,10 +549,7 @@ impl LearnApp {
         let mut hashes = HashMap::new();
         for course in courses {
             for ex in &course.exercises {
-                hashes.insert(
-                    exercise_key(&course.meta.id, &ex.id),
-                    content_hash(ex),
-                );
+                hashes.insert(exercise_key(&course.meta.id, &ex.id), content_hash(ex));
             }
             for lesson in &course.lessons {
                 hashes.insert(
@@ -567,9 +567,8 @@ impl LearnApp {
     /// screens so the restored state takes effect.
     pub(crate) fn reload_after_restore(&mut self) -> anyhow::Result<()> {
         self.courses = if self.courses_dir.is_dir() {
-            learn_core::loader::load_dir(&self.courses_dir).with_context(|| {
-                format!("loading courses from `{}`", self.courses_dir.display())
-            })?
+            learn_core::loader::load_dir(&self.courses_dir)
+                .with_context(|| format!("loading courses from `{}`", self.courses_dir.display()))?
         } else {
             Vec::new()
         };
@@ -721,9 +720,7 @@ impl LearnApp {
             self.gathered = Some(Rc::new(g));
             self.gathered_dirty = false;
         }
-        Ok(Rc::clone(
-            self.gathered.as_ref().expect("just gathered"),
-        ))
+        Ok(Rc::clone(self.gathered.as_ref().expect("just gathered")))
     }
 
     /// Flag the cached snapshot stale (call after any DB write that the
@@ -1010,8 +1007,7 @@ impl LearnApp {
                 let key = ex.next.exercise_key.clone();
                 let snippet = prompt_snippet(&ex.next.exercise);
                 let is_new = ex.next.is_new;
-                let is_flashcard =
-                    matches!(ex.next.exercise.kind, ExerciseKind::Flashcard { .. });
+                let is_flashcard = matches!(ex.next.exercise.kind, ExerciseKind::Flashcard { .. });
                 let explanation = fb.explanation.map(str::to_owned);
                 let view = FeedbackView::from_feedback(&fb);
                 self.record_stats(grade, hinted, is_new, &key, snippet);
@@ -1171,7 +1167,8 @@ impl LearnApp {
             } else {
                 Color32::from_white_alpha(26)
             };
-            ui.painter().rect_filled(resp.rect, CornerRadius::same(8), tint);
+            ui.painter()
+                .rect_filled(resp.rect, CornerRadius::same(8), tint);
         }
     }
 
@@ -1220,9 +1217,7 @@ impl LearnApp {
         for course in &self.courses {
             let read = keys
                 .iter()
-                .filter(|(c, l)| {
-                    c == &course.meta.id && course.lessons.iter().any(|x| &x.id == l)
-                })
+                .filter(|(c, l)| c == &course.meta.id && course.lessons.iter().any(|x| &x.id == l))
                 .count();
             if read > 0 {
                 out.insert(course.meta.id.clone(), read);
@@ -1352,11 +1347,7 @@ impl LearnApp {
                                 }
                                 let unread = course.lessons.len().saturating_sub(reads);
                                 let label = if unread > 0 {
-                                    format!(
-                                        "{} lessons · {} unread",
-                                        course.lessons.len(),
-                                        unread
-                                    )
+                                    format!("{} lessons · {} unread", course.lessons.len(), unread)
                                 } else {
                                     format!("{} lessons", course.lessons.len())
                                 };
@@ -1474,9 +1465,8 @@ impl LearnApp {
                 ui.add_space(4.0);
                 ui.checkbox(&mut self.practice_include_new, "Include new exercises");
                 ui.add_space(8.0);
-                let resp = ui.add(
-                    Self::primary_button(&p, "Start practice").min_size(vec2(150.0, 30.0)),
-                );
+                let resp =
+                    ui.add(Self::primary_button(&p, "Start practice").min_size(vec2(150.0, 30.0)));
                 if enter_for_practice {
                     resp.request_focus();
                 }
@@ -1897,19 +1887,15 @@ impl LearnApp {
             };
             // A text stat (the weakest exercise's prompt): same card chrome,
             // but the value wraps at a readable size instead of 26pt numerals.
-            let stat_text =
-                |ui: &mut egui::Ui, value: &str, label: &str, color: egui::Color32| {
-                    Self::card(&p).show(ui, |ui| {
-                        ui.set_width(share);
-                        ui.vertical_centered(|ui| {
-                            ui.add(
-                                egui::Label::new(RichText::new(value).strong().color(color))
-                                    .wrap(),
-                            );
-                            ui.weak(label);
-                        });
+            let stat_text = |ui: &mut egui::Ui, value: &str, label: &str, color: egui::Color32| {
+                Self::card(&p).show(ui, |ui| {
+                    ui.set_width(share);
+                    ui.vertical_centered(|ui| {
+                        ui.add(egui::Label::new(RichText::new(value).strong().color(color)).wrap());
+                        ui.weak(label);
                     });
-                };
+                });
+            };
 
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0; // the row budgets exactly two 8pt gaps
@@ -1940,10 +1926,7 @@ impl LearnApp {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 stat_text(
                     ui,
-                    &format!(
-                        "{} / {} / {}",
-                        self.correct, self.near_miss, self.wrong
-                    ),
+                    &format!("{} / {} / {}", self.correct, self.near_miss, self.wrong),
                     "correct / close / wrong",
                     p.text,
                 );
@@ -2056,8 +2039,8 @@ impl eframe::App for LearnApp {
                     // click target (and selection background) spans the
                     // whole column via `Button::min_size`.
                     let width = ui.available_width();
-                    let button = egui::Button::selectable(selected, text)
-                        .min_size(egui::vec2(width, 0.0));
+                    let button =
+                        egui::Button::selectable(selected, text).min_size(egui::vec2(width, 0.0));
                     if ui.add(button).clicked() {
                         self.screen = screen;
                         self.dismiss_message(); // tab switch dismisses the banner
@@ -2126,7 +2109,11 @@ impl eframe::App for LearnApp {
 /// cards: control characters dropped, trimmed, ellipsized past 48 chars.
 fn prompt_snippet(exercise: &Exercise) -> String {
     const MAX: usize = 48;
-    let text: String = exercise.display_prompt().chars().filter(|c| !c.is_control()).collect();
+    let text: String = exercise
+        .display_prompt()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
     let text = text.trim();
     if text.chars().count() <= MAX {
         return text.to_string();
@@ -2152,7 +2139,10 @@ fn format_duration(d: std::time::Duration) -> String {
 /// self-rating instead, the signal that actually carries.
 fn result_toast(view: &FeedbackView, flashcard: bool) -> String {
     let head = if flashcard {
-        format!("self-graded {}", format!("{:?}", view.rating).to_lowercase())
+        format!(
+            "self-graded {}",
+            format!("{:?}", view.rating).to_lowercase()
+        )
     } else {
         "correct".to_string()
     };
@@ -2261,8 +2251,7 @@ mod tests {
         let mut ex = take_exercise(&mut app);
         ex.inputs.numeric_input = "60".to_string();
         let display = LearnApp::display_of(&ex.next);
-        let answer =
-            answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
+        let answer = answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
         let phase = app.submit_exercise(ex, &answer);
         assert!(
             matches!(phase, Phase::Exercising(_) | Phase::Done { .. }),
@@ -2273,7 +2262,10 @@ mod tests {
         let banner = app.banner.as_ref().expect("the result toast");
         assert!(banner.ok, "the toast reads as a success");
         let text = &banner.text;
-        assert!(text.contains("correct"), "toast carries the verdict: {text}");
+        assert!(
+            text.contains("correct"),
+            "toast carries the verdict: {text}"
+        );
         assert!(
             text.contains("next review"),
             "toast carries the schedule: {text}"
@@ -2291,8 +2283,7 @@ mod tests {
         let mut ex = take_exercise(&mut app);
         ex.inputs.numeric_input = "60".to_string();
         let display = LearnApp::display_of(&ex.next);
-        let answer =
-            answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
+        let answer = answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
         let phase = app.submit_exercise(ex, &answer);
         assert!(
             matches!(phase, Phase::Reviewing(_)),
@@ -2307,8 +2298,7 @@ mod tests {
         let mut ex = take_exercise(&mut app);
         ex.inputs.self_grade = Some(Rating::Good);
         let display = LearnApp::display_of(&ex.next);
-        let answer =
-            answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
+        let answer = answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
         let phase = app.submit_exercise(ex, &answer);
         assert!(
             matches!(phase, Phase::Exercising(_) | Phase::Done { .. }),
@@ -2333,8 +2323,7 @@ mod tests {
             .position(|&idx| idx != 1)
             .expect("a wrong option exists");
         ex.inputs.selected_option = Some(wrong_pos);
-        let answer =
-            answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
+        let answer = answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
         let phase = wrong.submit_exercise(ex, &answer);
         assert!(
             matches!(phase, Phase::Reviewing(_)),
@@ -2347,8 +2336,7 @@ mod tests {
         let mut ex = take_exercise(&mut near);
         ex.inputs.numeric_input = "59.2".to_string(); // 0.8 off ⇒ NearMiss band
         let display = LearnApp::display_of(&ex.next);
-        let answer =
-            answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
+        let answer = answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
         let phase = near.submit_exercise(ex, &answer);
         assert!(
             matches!(phase, Phase::Reviewing(_)),
@@ -2373,11 +2361,13 @@ mod tests {
         let mut ex = take_exercise(&mut app);
         ex.inputs.numeric_input = "59.2".to_string(); // near-miss ⇒ feedback
         let display = LearnApp::display_of(&ex.next);
-        let answer =
-            answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
+        let answer = answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
         let phase = app.submit_exercise(ex, &answer);
         assert!(matches!(phase, Phase::Reviewing(_)));
-        assert!(app.banner.is_none(), "the feedback card carries this result");
+        assert!(
+            app.banner.is_none(),
+            "the feedback card carries this result"
+        );
         std::fs::remove_file(&app.db_path).ok();
     }
 
@@ -2391,8 +2381,7 @@ mod tests {
         let mut ex = take_exercise(&mut app);
         ex.inputs.numeric_input = "60".to_string();
         let display = LearnApp::display_of(&ex.next);
-        let answer =
-            answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
+        let answer = answer_for(&ex.next.exercise, &display, &ex.inputs).expect("valid answer");
         let phase = app.submit_exercise(ex, &answer);
         assert!(matches!(phase, Phase::Exercising(_)));
         app.phase = phase; // the shell assigns the returned phase
@@ -2455,7 +2444,10 @@ mod tests {
             app.db_path.clone(),
             app.courses_dir.clone(),
         );
-        assert_eq!(reloaded.cycle_feedback, CycleFeedback::SkipWithoutExplanation);
+        assert_eq!(
+            reloaded.cycle_feedback,
+            CycleFeedback::SkipWithoutExplanation
+        );
         assert_eq!(reloaded.cycle_pick_submit, PickSubmit::KeysOnly);
         assert!(!reloaded.cycle_focus);
         // A broken/missing value keeps the default rather than panicking.

@@ -223,7 +223,12 @@ pub fn dump(course: &Course) -> String {
 
 /// A string array as a TOML value (shared by the lesson/exercise tables).
 fn string_array(values: &[String]) -> toml::Value {
-    toml::Value::Array(values.iter().map(|s| toml::Value::String(s.clone())).collect())
+    toml::Value::Array(
+        values
+            .iter()
+            .map(|s| toml::Value::String(s.clone()))
+            .collect(),
+    )
 }
 
 /// One `[[lesson]]` table in the flat on-disk shape ([`LessonSpec`]'s
@@ -231,7 +236,10 @@ fn string_array(values: &[String]) -> toml::Value {
 fn lesson_table(lesson: &Lesson) -> toml::Table {
     let mut t = toml::Table::new();
     t.insert("id".to_string(), toml::Value::String(lesson.id.clone()));
-    t.insert("title".to_string(), toml::Value::String(lesson.title.clone()));
+    t.insert(
+        "title".to_string(),
+        toml::Value::String(lesson.title.clone()),
+    );
     t.insert("body".to_string(), toml::Value::String(lesson.body.clone()));
     if !lesson.tags.is_empty() {
         t.insert("tags".to_string(), string_array(&lesson.tags));
@@ -300,7 +308,10 @@ fn exercise_table(ex: &Exercise) -> toml::Table {
             t.insert("answers".into(), string_array(answers));
             let mut g = toml::Table::new();
             g.insert("normalize".into(), toml::Value::Boolean(grading.normalize));
-            g.insert("case_sensitive".into(), toml::Value::Boolean(grading.case_sensitive));
+            g.insert(
+                "case_sensitive".into(),
+                toml::Value::Boolean(grading.case_sensitive),
+            );
             g.insert("trim".into(), toml::Value::Boolean(grading.trim));
             t.insert("grading".into(), toml::Value::Table(g));
         }
@@ -334,7 +345,10 @@ fn exercise_table(ex: &Exercise) -> toml::Table {
         t.insert("prompt".into(), toml::Value::String(prompt.clone()));
     }
     if let Some(explanation) = &ex.explanation {
-        t.insert("explanation".into(), toml::Value::String(explanation.clone()));
+        t.insert(
+            "explanation".into(),
+            toml::Value::String(explanation.clone()),
+        );
     }
     if !ex.hints.is_empty() {
         t.insert("hints".into(), string_array(&ex.hints));
@@ -379,17 +393,18 @@ mod tests {
             .collect();
         // The split keeps the old demo fixture's coverage: 6 + 7 + 7 = 20.
         // `theory` is the lessons-only fixture: zero exercises.
-        assert_eq!(counts, vec![("english", 7), ("logic", 7), ("math", 6), ("theory", 0)]);
+        assert_eq!(
+            counts,
+            vec![("english", 7), ("logic", 7), ("math", 6), ("theory", 0)]
+        );
     }
 
     #[test]
     fn missing_dir_loads_as_no_courses() {
         // The default courses dir may not exist until the user adds one —
         // a missing directory loads as an empty list, not an error.
-        let dir = std::env::temp_dir().join(format!(
-            "learn_loader_missing_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("learn_loader_missing_{}", uuid::Uuid::new_v4()));
         let courses = load_dir(&dir).expect("missing dir ⇒ no courses");
         assert!(courses.is_empty());
     }
@@ -555,9 +570,8 @@ mod tests {
     /// message naming it.
     #[test]
     fn spec_errors_cover_every_structure_branch() {
-        let course_with = |body: &str| {
-            format!("[course]\nid = \"t\"\ntitle = \"t\"\n[[exercise]]\n{body}\n")
-        };
+        let course_with =
+            |body: &str| format!("[course]\nid = \"t\"\ntitle = \"t\"\n[[exercise]]\n{body}\n");
         let cases: &[(&str, &str)] = &[
             (
                 "id = \"\"\nkind = \"true_false\"\nanswer = true",
@@ -655,8 +669,6 @@ mod tests {
         assert_eq!(reloaded.meta, merged.meta);
         assert_eq!(reloaded.exercises, merged.exercises);
         // And the result still validates as a course file.
-        assert!(validate_all(&[reloaded])
-            .into_iter()
-            .all(|r| r.is_clean()));
+        assert!(validate_all(&[reloaded]).into_iter().all(|r| r.is_clean()));
     }
 }

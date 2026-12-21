@@ -199,9 +199,12 @@ fn read_png(path: &Path) -> Result<(Vec<u8>, u32, u32), String> {
     let mut reader = png::Decoder::new(std::io::BufReader::new(file))
         .read_info()
         .map_err(|e| e.to_string())?;
-    let mut buf = vec![0u8; reader
-        .output_buffer_size()
-        .ok_or("png decoder reported no output buffer")?];
+    let mut buf = vec![
+        0u8;
+        reader
+            .output_buffer_size()
+            .ok_or("png decoder reported no output buffer")?
+    ];
     let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
     if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
         return Err(format!("unexpected png color type {:?}", info.color_type));
@@ -796,7 +799,8 @@ fn editing_a_field_dismisses_the_banner_without_losing_focus() {
     harness.event(egui::Event::Text("8".to_string()));
     harness.step();
     assert_ne!(
-        harness.state().daily_new, after_first,
+        harness.state().daily_new,
+        after_first,
         "the banner's removal (triggered by the first char) must not \
          shift the knob's id and steal focus before the second char"
     );
@@ -904,13 +908,14 @@ fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
     let mut app = LearnApp::new(fixture_courses(), db.clone(), live_courses_dir.clone());
     assert_eq!(app.courses.len(), 2);
     // The live database carries the seeded progress.
-    assert!(app
-        .gathered()
-        .unwrap()
-        .snapshot
-        .stats
-        .iter()
-        .any(|s| s.course_id == "math" && s.introduced > 0));
+    assert!(
+        app.gathered()
+            .unwrap()
+            .snapshot
+            .stats
+            .iter()
+            .any(|s| s.course_id == "math" && s.introduced > 0)
+    );
 
     learn_core::storage::backup::restore_bundle(&zip, &db, &live_courses_dir).unwrap();
     app.reload_after_restore().unwrap();
@@ -918,7 +923,11 @@ fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
     // The bundle's course file joins the directory; the database is the
     // bundle's fresh one (no schedule rows anywhere).
     let ids: Vec<&str> = app.courses.iter().map(|c| c.meta.id.as_str()).collect();
-    assert_eq!(ids, ["beta", "english", "math"], "load_dir sorts by file name");
+    assert_eq!(
+        ids,
+        ["beta", "english", "math"],
+        "load_dir sorts by file name"
+    );
     assert_eq!(app.selected, vec![true; 3]);
     let stats = &app.gathered().unwrap().snapshot.stats;
     let beta = stats.iter().find(|s| s.course_id == "beta").expect("beta");
@@ -1011,8 +1020,7 @@ fn renders_the_add_remove_dialogs() {
 
     // Rename dialog with an empty (invalid) entry — the error line and
     // the disabled Add button must show.
-    let external =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml");
+    let external = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml");
     harness.state_mut().rename_dialog = Some(RenameDialog {
         picked: external.clone(),
         target: String::new(),
@@ -1044,13 +1052,11 @@ fn renders_the_add_remove_dialogs() {
 #[test]
 fn renders_the_picker_lessons_only_meta() {
     let theory = learn_core::loader::load_file(
-        &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../courses/theory.toml"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/theory.toml"),
     )
     .expect("fixture course");
     let english = learn_core::loader::load_file(
-        &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../courses/english.toml"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml"),
     )
     .expect("fixture course");
     let db = temp_db("picker-theory");
@@ -1067,10 +1073,7 @@ fn renders_the_picker_lessons_only_meta() {
     // 2 unread") must start at the same x as a mixed card's first meta
     // label ("7 exercises") — the gap between the exercise and lesson
     // labels is emitted only *between* them.
-    let mixed_x = harness
-        .get_by_label_contains("7 exercises")
-        .rect()
-        .left();
+    let mixed_x = harness.get_by_label_contains("7 exercises").rect().left();
     let lessons_only_x = harness
         .get_by_label_contains("2 lessons · 2 unread")
         .rect()
@@ -1081,7 +1084,11 @@ fn renders_the_picker_lessons_only_meta() {
     );
 
     // The picker carries no Read button any more (only the nav does).
-    assert_eq!(read_button_count(&harness), 0, "the picker has no Read button");
+    assert_eq!(
+        read_button_count(&harness),
+        0,
+        "the picker has no Read button"
+    );
 
     std::fs::remove_file(&db).ok();
 }
@@ -1104,7 +1111,10 @@ fn renders_the_courses_lessons_section_and_read_jump() {
     harness.step();
     // Expand the math course: its lessons section and the exercises header
     // above the table render.
-    harness.state_mut().expanded_courses.push("math".to_string());
+    harness
+        .state_mut()
+        .expanded_courses
+        .push("math".to_string());
     harness.step();
     snapshot(&mut harness, "courses-lessons-light");
 
@@ -1112,7 +1122,11 @@ fn renders_the_courses_lessons_section_and_read_jump() {
     // lesson open (the reader lives there now).
     click_read_button(&mut harness);
     harness.step();
-    assert_eq!(harness.state().screen, Screen::Read, "Read opens the Read tab");
+    assert_eq!(
+        harness.state().screen,
+        Screen::Read,
+        "Read opens the Read tab"
+    );
     assert_eq!(
         harness.state().read_open,
         Some(("math".to_string(), "math-lesson-1".to_string()))
@@ -1165,7 +1179,9 @@ fn renders_the_read_tab() {
     snapshot(&mut harness, "read-lesson-open-light");
 
     // Marking it read flips the row badge and the reader's button.
-    harness.state_mut().set_lesson_read("math", "math-lesson-1", true);
+    harness
+        .state_mut()
+        .set_lesson_read("math", "math-lesson-1", true);
     harness.step();
     snapshot(&mut harness, "read-lesson-read-light");
 
@@ -1246,7 +1262,9 @@ fn renders_the_read_tab() {
     harness.step();
     harness.step();
     assert!(
-        harness.query_by_label_contains("Continue reading").is_none(),
+        harness
+            .query_by_label_contains("Continue reading")
+            .is_none(),
         "all lessons read ⇒ no continue-reading shortcut"
     );
     snapshot(&mut harness, "read-all-read-light");
@@ -1260,8 +1278,7 @@ fn renders_the_read_tab() {
 #[test]
 fn renders_the_read_tab_with_a_structured_lesson() {
     let theory = learn_core::loader::load_file(
-        &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../courses/theory.toml"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/theory.toml"),
     )
     .expect("fixture course");
     let db = temp_db("read-theory");
@@ -1325,7 +1342,10 @@ fn renders_the_read_tab_collapse_controls() {
     // Expand all ⇒ everything comes back.
     harness.get_by_label_contains("Expand all").click();
     harness.step();
-    assert!(harness.state().read_collapsed.is_empty(), "Expand all unfolds");
+    assert!(
+        harness.state().read_collapsed.is_empty(),
+        "Expand all unfolds"
+    );
 
     // A single card's caret toggles just that course.
     let caret = egui_phosphor::regular::CARET_DOWN.to_string();
@@ -1335,8 +1355,11 @@ fn renders_the_read_tab_collapse_controls() {
         .expect("a card caret")
         .click();
     harness.step();
-    assert_eq!(harness.state().read_collapsed, vec!["math".to_string()],
-        "the first card is the first course in load order");
+    assert_eq!(
+        harness.state().read_collapsed,
+        vec!["math".to_string()],
+        "the first card is the first course in load order"
+    );
     snapshot(&mut harness, "read-card-collapsed-light");
 
     std::fs::remove_file(&db).ok();
@@ -1421,7 +1444,9 @@ fn unmarking_a_short_lesson_sticks() {
     };
 
     // Open ⇒ the fitting lesson auto-marks on open.
-    harness.state_mut().open_lesson(Some(("short".to_string(), "s1".to_string())));
+    harness
+        .state_mut()
+        .open_lesson(Some(("short".to_string(), "s1".to_string())));
     harness.step();
     harness.step();
     assert_eq!(row_count(), 1, "auto-marked on open");
@@ -1463,7 +1488,6 @@ fn unmarking_a_short_lesson_sticks() {
     std::fs::remove_file(&db).ok();
 }
 
-
 /// A read row's direct unread toggle (the counter-clockwise arrow) marks
 /// the lesson unread without opening the reading view — from both the
 /// Read tab's list and the Courses tab's lessons section.
@@ -1489,7 +1513,9 @@ fn marks_unread_from_the_row_toggle() {
     };
 
     harness.state_mut().screen = Screen::Read;
-    harness.state_mut().set_lesson_read("math", "math-lesson-1", true);
+    harness
+        .state_mut()
+        .set_lesson_read("math", "math-lesson-1", true);
     harness.step();
     harness.step();
     assert_eq!(count(), 1, "the row is read");
@@ -1537,7 +1563,9 @@ fn renders_the_locked_status_for_unread_lesson_gates() {
     );
 
     // Reading the lesson unlocks its exercise.
-    harness.state_mut().set_lesson_read("english", "en-lesson-1", true);
+    harness
+        .state_mut()
+        .set_lesson_read("english", "en-lesson-1", true);
     harness.step();
     harness.step();
     assert_eq!(
@@ -1555,13 +1583,11 @@ fn renders_the_locked_status_for_unread_lesson_gates() {
 #[test]
 fn renders_the_lessons_only_card_without_an_exercise_button() {
     let theory = learn_core::loader::load_file(
-        &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../courses/theory.toml"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/theory.toml"),
     )
     .expect("fixture course");
     let english = learn_core::loader::load_file(
-        &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../courses/english.toml"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml"),
     )
     .expect("fixture course");
     let db = temp_db("lessons-only-card");

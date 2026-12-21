@@ -134,11 +134,7 @@ impl LearnApp {
                             .color(p.text)
                             .size(16.0),
                     );
-                    ui.label(
-                        RichText::new(format!("· {course_title}"))
-                            .weak()
-                            .size(15.0),
-                    );
+                    ui.label(RichText::new(format!("· {course_title}")).weak().size(15.0));
                 });
                 ui.add_space(2.0);
                 ui.horizontal_wrapped(|ui| {
@@ -150,10 +146,7 @@ impl LearnApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
                 // Right-to-left: Close rightmost, the mark button left of
                 // it (the native picker's [primary][cancel] placement).
-                let close = ui.small_button(format!(
-                    "{}  Close",
-                    egui_phosphor::regular::X
-                ));
+                let close = ui.small_button(format!("{}  Close", egui_phosphor::regular::X));
                 if close.clicked() {
                     self.open_lesson(None);
                     return;
@@ -315,9 +308,8 @@ impl LearnApp {
                 return;
             };
             ui.horizontal(|ui| {
-                let resp = ui.add(
-                    Self::primary_button(&p, "Continue reading").min_size(vec2(170.0, 30.0)),
-                );
+                let resp = ui
+                    .add(Self::primary_button(&p, "Continue reading").min_size(vec2(170.0, 30.0)));
                 Self::paint_button_tint(ui, &resp);
                 if resp.clicked() {
                     continue_with = Some((course_id.to_string(), lesson.lesson_id.clone()));
@@ -380,9 +372,7 @@ impl LearnApp {
                                             .size(15.0),
                                     );
                                     ui.label(
-                                        RichText::new(format!("· {}", info.id))
-                                            .weak()
-                                            .size(15.0),
+                                        RichText::new(format!("· {}", info.id)).weak().size(15.0),
                                     );
                                 });
                                 ui.add_space(4.0);
@@ -399,34 +389,25 @@ impl LearnApp {
                                     );
                                 });
                             });
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::TOP),
-                                |ui| {
-                                    let caret = if collapsed {
-                                        egui_phosphor::regular::CARET_RIGHT
-                                    } else {
-                                        egui_phosphor::regular::CARET_DOWN
-                                    };
-                                    if ui
-                                        .add(
-                                            egui::Button::new(caret)
-                                                .small()
-                                                .frame_when_inactive(false),
-                                        )
-                                        .clicked()
-                                    {
-                                        if collapsed {
-                                            self.read_collapsed.retain(|id| id != &info.id);
-                                        } else if !self
-                                            .read_collapsed
-                                            .iter()
-                                            .any(|id| id == &info.id)
-                                        {
-                                            self.read_collapsed.push(info.id.clone());
-                                        }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                                let caret = if collapsed {
+                                    egui_phosphor::regular::CARET_RIGHT
+                                } else {
+                                    egui_phosphor::regular::CARET_DOWN
+                                };
+                                if ui
+                                    .add(
+                                        egui::Button::new(caret).small().frame_when_inactive(false),
+                                    )
+                                    .clicked()
+                                {
+                                    if collapsed {
+                                        self.read_collapsed.retain(|id| id != &info.id);
+                                    } else if !self.read_collapsed.iter().any(|id| id == &info.id) {
+                                        self.read_collapsed.push(info.id.clone());
                                     }
-                                },
-                            );
+                                }
+                            });
                         });
 
                         if collapsed {

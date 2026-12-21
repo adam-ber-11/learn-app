@@ -33,11 +33,9 @@ pub struct ImportReport {
 
 /// Parse a snapshot JSON file written by [`write_json`](super::export::write_json).
 pub fn read_json(path: &Path) -> Result<Snapshot> {
-    let text = std::fs::read_to_string(path).map_err(|source| {
-        super::db::StorageError::Read {
-            path: path.display().to_string(),
-            source,
-        }
+    let text = std::fs::read_to_string(path).map_err(|source| super::db::StorageError::Read {
+        path: path.display().to_string(),
+        source,
     })?;
     serde_json::from_str(&text)
         .map_err(|e| super::db::StorageError::InvalidValue(format!("snapshot: {e}")))
@@ -96,7 +94,11 @@ fn course_level_hash(
         content_hashes
             .iter()
             .map(|(id, hash)| (id.clone(), hash.clone()))
-            .chain(lesson_hashes.iter().map(|(id, hash)| (id.clone(), hash.clone()))),
+            .chain(
+                lesson_hashes
+                    .iter()
+                    .map(|(id, hash)| (id.clone(), hash.clone())),
+            ),
     )
 }
 

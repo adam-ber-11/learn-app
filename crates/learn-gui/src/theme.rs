@@ -16,11 +16,11 @@
 use std::collections::BTreeMap;
 
 use eframe::egui;
+use egui::text::LayoutJob;
 use egui::{
     Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, FontSelection,
     Margin, RichText, Shadow, Stroke, Style, TextStyle, Visuals, WidgetText, vec2,
 };
-use egui::text::LayoutJob;
 
 /// Per-channel linear blend — the shared copy lives in [`super::charts`].
 use super::charts::mix;
@@ -770,10 +770,7 @@ mod tests {
             job.sections[0].format.font_id.family,
             FontFamily::Proportional
         );
-        assert_eq!(
-            job.sections[1].format.font_id.family,
-            FontFamily::Monospace
-        );
+        assert_eq!(job.sections[1].format.font_id.family, FontFamily::Monospace);
         // The code span uses the theme's inline-code background.
         assert_eq!(job.sections[1].format.background, p.code_bg);
 

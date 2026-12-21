@@ -286,8 +286,7 @@ impl LearnApp {
                         title: lesson.title.clone(),
                         tags: lesson.tags.clone(),
                         read: row.is_some(),
-                        read_at: row
-                            .map(|l| l.read_at.format("%Y-%m-%d").to_string()),
+                        read_at: row.map(|l| l.read_at.format("%Y-%m-%d").to_string()),
                         updated: row.is_some_and(|l| l.content_hash != current_hash),
                     }
                 })
@@ -326,8 +325,7 @@ impl LearnApp {
                         ex.prerequisites
                             .iter()
                             .find(|p| {
-                                course.lesson(p).is_some()
-                                    && !read_lessons.contains(p.as_str())
+                                course.lesson(p).is_some() && !read_lessons.contains(p.as_str())
                             })
                             .cloned()
                     } else {
@@ -504,7 +502,10 @@ impl LearnApp {
                                         ui.add_space(4.0);
                                         badge(
                                             ui,
-                                            &format!("{}/{} lessons", s.lessons_read, s.lesson_count),
+                                            &format!(
+                                                "{}/{} lessons",
+                                                s.lessons_read, s.lesson_count
+                                            ),
                                             p.accent,
                                             &p,
                                         );
@@ -556,18 +557,13 @@ impl LearnApp {
                                 };
                                 if ui
                                     .add(
-                                        egui::Button::new(caret)
-                                            .small()
-                                            .frame_when_inactive(false),
+                                        egui::Button::new(caret).small().frame_when_inactive(false),
                                     )
                                     .clicked()
                                 {
                                     if expanded {
                                         self.expanded_courses.retain(|id| id != &info.id);
-                                    } else if !self
-                                        .expanded_courses
-                                        .iter()
-                                        .any(|id| id == &info.id)
+                                    } else if !self.expanded_courses.iter().any(|id| id == &info.id)
                                     {
                                         self.expanded_courses.push(info.id.clone());
                                     }
@@ -709,11 +705,7 @@ impl LearnApp {
         }
 
         // 2. The course id is taken ⇒ merge / replace dialog.
-        if self
-            .courses
-            .iter()
-            .any(|c| c.meta.id == course.meta.id)
-        {
+        if self.courses.iter().any(|c| c.meta.id == course.meta.id) {
             let target_id = course.meta.id.clone();
             self.merge_dialog = Some(MergeDialog {
                 picked: picked.to_path_buf(),
@@ -779,11 +771,11 @@ impl LearnApp {
         let fresh = loader::load_file(&dest)?;
         let title = fresh.meta.title.clone();
         let dest_canon = canon(&dest);
-        match self.courses.iter().position(|c| {
-            c.source
-                .as_ref()
-                .is_some_and(|s| canon(s) == dest_canon)
-        }) {
+        match self
+            .courses
+            .iter()
+            .position(|c| c.source.as_ref().is_some_and(|s| canon(s) == dest_canon))
+        {
             Some(i) => {
                 // The file's previous course is replaced — drop its hash
                 // entries (the id may have changed) and keep the slot.
@@ -858,11 +850,7 @@ impl LearnApp {
     /// validate the result, write it back to the base course's file and
     /// reload it in place.
     fn apply_merge(&mut self, d: &MergeDialog) -> anyhow::Result<()> {
-        let Some(existing) = self
-            .courses
-            .iter()
-            .find(|c| c.meta.id == d.target_id)
-        else {
+        let Some(existing) = self.courses.iter().find(|c| c.meta.id == d.target_id) else {
             anyhow::bail!("course `{}` is no longer loaded", d.target_id);
         };
         let merged = merge::merge(existing, &d.course, &d.strategies);
@@ -874,17 +862,16 @@ impl LearnApp {
             anyhow::bail!("{}", errors.join("; "));
         }
 
-        let dest = existing.source.clone().context("the loaded course has no file")?;
+        let dest = existing
+            .source
+            .clone()
+            .context("the loaded course has no file")?;
         std::fs::write(&dest, loader::dump(&merged))
             .with_context(|| format!("writing `{}`", dest.display()))?;
         let fresh = loader::load_file(&dest)?;
         let title = fresh.meta.title.clone();
         let content = content_summary(&fresh);
-        if let Some(i) = self
-            .courses
-            .iter()
-            .position(|c| c.meta.id == fresh.meta.id)
-        {
+        if let Some(i) = self.courses.iter().position(|c| c.meta.id == fresh.meta.id) {
             self.courses[i] = fresh.clone();
         }
         self.refresh_hashes(&fresh);
@@ -897,24 +884,19 @@ impl LearnApp {
     /// Merge dialog → Replace: the picked file's content replaces the base
     /// course's file (same course id).
     fn apply_replace(&mut self, d: &MergeDialog) -> anyhow::Result<()> {
-        let Some(existing) = self
-            .courses
-            .iter()
-            .find(|c| c.meta.id == d.target_id)
-        else {
+        let Some(existing) = self.courses.iter().find(|c| c.meta.id == d.target_id) else {
             anyhow::bail!("course `{}` is no longer loaded", d.target_id);
         };
-        let dest = existing.source.clone().context("the loaded course has no file")?;
+        let dest = existing
+            .source
+            .clone()
+            .context("the loaded course has no file")?;
         std::fs::copy(&d.picked, &dest)
             .with_context(|| format!("copying into `{}`", dest.display()))?;
         let fresh = loader::load_file(&dest)?;
         let title = fresh.meta.title.clone();
         let content = content_summary(&fresh);
-        if let Some(i) = self
-            .courses
-            .iter()
-            .position(|c| c.meta.id == fresh.meta.id)
-        {
+        if let Some(i) = self.courses.iter().position(|c| c.meta.id == fresh.meta.id) {
             self.courses[i] = fresh.clone();
         }
         self.refresh_hashes(&fresh);
@@ -939,7 +921,9 @@ impl LearnApp {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => {
-                    return Err(anyhow::Error::new(e).context(format!("removing `{}`", src.display())));
+                    return Err(
+                        anyhow::Error::new(e).context(format!("removing `{}`", src.display()))
+                    );
                 }
             }
         }
@@ -956,11 +940,7 @@ impl LearnApp {
             })?;
         }
 
-        if let Some(i) = self
-            .courses
-            .iter()
-            .position(|c| c.meta.id == d.course_id)
-        {
+        if let Some(i) = self.courses.iter().position(|c| c.meta.id == d.course_id) {
             self.courses.remove(i);
             self.selected.remove(i);
         }
@@ -1037,7 +1017,9 @@ impl LearnApp {
                     .wrap(),
                 );
                 ui.add_space(4.0);
-                ui.weak("Copy the picked file under a different name — or overwrite the existing one.");
+                ui.weak(
+                    "Copy the picked file under a different name — or overwrite the existing one.",
+                );
                 ui.add_space(8.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut d.target)
@@ -1137,8 +1119,9 @@ impl LearnApp {
         // kind; a lesson colliding with a base *exercise* id is a
         // cross-kind collision and resolves like Rename — FORMAT.md §3).
         let base = self.courses.iter().find(|c| c.meta.id == d.target_id);
-        let base_title =
-            base.map(|c| c.meta.title.clone()).unwrap_or_else(|| d.target_id.clone());
+        let base_title = base
+            .map(|c| c.meta.title.clone())
+            .unwrap_or_else(|| d.target_id.clone());
         let ex_conflicts = base
             .map(|b| merge::conflicts(b, &d.course))
             .unwrap_or_default();
@@ -1348,9 +1331,11 @@ impl LearnApp {
                     (None, _) => format!("course `{}`", d.course_id),
                 };
                 ui.add(
-                    egui::Label::new(RichText::new(format!("Remove {what}?"))
-                        .strong()
-                        .color(p.text))
+                    egui::Label::new(
+                        RichText::new(format!("Remove {what}?"))
+                            .strong()
+                            .color(p.text),
+                    )
                     .wrap(),
                 );
                 ui.add_space(6.0);
@@ -1374,8 +1359,9 @@ impl LearnApp {
                         if ui.button("Cancel").clicked() {
                             cancel = true;
                         }
-                        let resp =
-                            ui.add(LearnApp::primary_button(&p, "Remove").min_size(vec2(110.0, 28.0)));
+                        let resp = ui.add(
+                            LearnApp::primary_button(&p, "Remove").min_size(vec2(110.0, 28.0)),
+                        );
                         do_remove = resp.clicked();
                         LearnApp::paint_button_tint(ui, &resp);
                     });
@@ -1431,9 +1417,12 @@ impl LearnApp {
                 RichText::new(egui_phosphor::regular::BOOK_OPEN).size(14.0),
             );
             ui.label(
-                RichText::new(format!("Lessons ({read_count}/{} read)", info.lessons.len()))
-                    .strong()
-                    .color(p.text),
+                RichText::new(format!(
+                    "Lessons ({read_count}/{} read)",
+                    info.lessons.len()
+                ))
+                .strong()
+                .color(p.text),
             );
         });
         ui.add_space(4.0);
@@ -1630,10 +1619,8 @@ mod tests {
 
     /// A fresh temp directory (unique per call).
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "learn_courses_{tag}_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("learn_courses_{tag}_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -1741,10 +1728,7 @@ mod tests {
             picked: external.clone(),
             course: incoming,
             target_id: "math".into(),
-            strategies: HashMap::from([(
-                "math-001".to_string(),
-                MergeStrategy::Rename,
-            )]),
+            strategies: HashMap::from([("math-001".to_string(), MergeStrategy::Rename)]),
             error: None,
         };
         app.apply_merge(&dialog).unwrap();
@@ -1850,10 +1834,8 @@ mod tests {
 
         // A course_meta row for the course (the FK target of srs_state).
         let meta = app.courses[0].meta.clone();
-        app.with_conn(move |conn| {
-            Ok(SqliteCourseMeta::new(conn).upsert(&meta, "hash")?)
-        })
-        .unwrap();
+        app.with_conn(move |conn| Ok(SqliteCourseMeta::new(conn).upsert(&meta, "hash")?))
+            .unwrap();
 
         let dialog = RemoveDialog {
             course_id: "math".into(),
@@ -1863,10 +1845,11 @@ mod tests {
 
         assert!(app.courses.is_empty());
         assert!(!dir.join("math.toml").exists(), "the file went");
-        assert!(app
-            .with_conn(|conn| Ok(SqliteCourseMeta::new(conn).get("math")?))
-            .unwrap()
-            .is_none());
+        assert!(
+            app.with_conn(|conn| Ok(SqliteCourseMeta::new(conn).get("math")?))
+                .unwrap()
+                .is_none()
+        );
 
         std::fs::remove_dir_all(&dir).ok();
         std::fs::remove_file(&db).ok();

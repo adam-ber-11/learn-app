@@ -350,7 +350,10 @@ fn content_hash_change_resets_the_schedule_but_keeps_history() {
         before.reps, 0,
         "the stale row is reset when engine 2 starts (history stays in `attempts`)"
     );
-    assert!(!before.introduced, "reset exercise re-enters the intro queue");
+    assert!(
+        !before.introduced,
+        "reset exercise re-enters the intro queue"
+    );
 
     let nu = e2.next().expect("next").expect("math-001 again");
     assert_eq!(nu.exercise.id, "math-001");
@@ -425,7 +428,10 @@ fn lesson_gate_engine() -> Engine {
 fn lesson_gating_blocks_until_the_lesson_is_read() {
     let mut e = lesson_gate_engine();
     // The lesson is unread ⇒ e1 stays gated ⇒ nothing to serve.
-    assert!(e.next().expect("next").is_none(), "the unread lesson gates e1");
+    assert!(
+        e.next().expect("next").is_none(),
+        "the unread lesson gates e1"
+    );
     assert!(!e.lesson_read("lg", "l1").expect("read state"));
 
     // Marking it read unlocks the exercise.
@@ -584,7 +590,10 @@ fn typed_display_numbers_map_back_to_canonical_answers() {
 /// weak-spot pool has content. Returns nothing — the states persist.
 fn introduce_all(e: &mut Engine) {
     for (id, answer) in [("p1", true), ("p2", false), ("p3", true)] {
-        let nu = e.next().expect("next").unwrap_or_else(|| panic!("{id} never served"));
+        let nu = e
+            .next()
+            .expect("next")
+            .unwrap_or_else(|| panic!("{id} never served"));
         assert_eq!(nu.exercise.id, id);
         e.submit(&UserAnswer::Bool(answer), false).expect("submit");
     }
@@ -648,7 +657,9 @@ fn practice_feed_orders_weak_spots_weakest_first() {
     // exercise, and the feed exhausts once all three are resolved.
     let mut served: Vec<String> = Vec::new();
     for _ in 0..12 {
-        let Some(nu) = e.next().expect("next") else { break };
+        let Some(nu) = e.next().expect("next") else {
+            break;
+        };
         assert!(nu.early, "{} served early", nu.exercise.id);
         assert!(nu.weak, "{} is a weak spot", nu.exercise.id);
         assert!(!nu.is_new);
@@ -683,7 +694,9 @@ fn practice_early_good_extends_stability() {
     let early = e.next().expect("next").expect("an early review");
     assert_eq!(early.exercise.id, "p1");
     assert!(early.early);
-    let fb = e.submit(&answer_for(&early.exercise), false).expect("submit");
+    let fb = e
+        .submit(&answer_for(&early.exercise), false)
+        .expect("submit");
     assert!(fb.correct);
     let after = e.state("prac:p1").expect("state").expect("row");
     assert!(
@@ -715,7 +728,8 @@ fn practice_requeues_a_lapse_within_the_session() {
     let again = e.next().expect("next").expect("the lapse comes back");
     assert_eq!(again.exercise.id, "p1");
     assert!(again.early, "served through the weak-spot feed");
-    e.submit(&answer_for(&again.exercise), false).expect("submit"); // recovered
+    e.submit(&answer_for(&again.exercise), false)
+        .expect("submit"); // recovered
 
     // Recovered + seen ⇒ the feed moves on to the next exercise.
     let next = e.next().expect("next").expect("p2");
@@ -767,7 +781,8 @@ fn practice_repeats_a_lapse_until_recovered() {
     // A correct answer recovers it; the feed moves on.
     let again = e.next().expect("next").expect("re-queued");
     assert_eq!(again.exercise.id, "p1");
-    e.submit(&answer_for(&again.exercise), false).expect("submit");
+    e.submit(&answer_for(&again.exercise), false)
+        .expect("submit");
     let next = e.next().expect("next").expect("p2");
     assert_eq!(next.exercise.id, "p2");
 }
@@ -902,7 +917,10 @@ fn second_begin_session_closes_the_first() {
             |r| r.get(0),
         )
         .expect("row");
-    assert!(ended.is_some(), "the first session is stamped, not left open");
+    assert!(
+        ended.is_some(),
+        "the first session is stamped, not left open"
+    );
     // The second session is the open one (still `NULL`).
     let open: Option<String> = conn
         .query_row(

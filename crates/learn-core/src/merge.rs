@@ -156,7 +156,8 @@ pub fn merge(
     let mut overwrites: HashMap<String, Exercise> = HashMap::new();
     let mut appended: Vec<Exercise> = Vec::new();
     for ex in &incoming.exercises {
-        let collides = base_ex_ids.contains(ex.id.as_str()) || base_lesson_ids.contains(ex.id.as_str());
+        let collides =
+            base_ex_ids.contains(ex.id.as_str()) || base_lesson_ids.contains(ex.id.as_str());
         if collides {
             match strategy(&ex.id) {
                 MergeStrategy::Skip => continue,
@@ -286,10 +287,7 @@ mod tests {
     }
 
     fn strategies(pairs: &[(&str, MergeStrategy)]) -> HashMap<String, MergeStrategy> {
-        pairs
-            .iter()
-            .map(|&(k, v)| (k.to_string(), v))
-            .collect()
+        pairs.iter().map(|&(k, v)| (k.to_string(), v)).collect()
     }
 
     #[test]
@@ -323,7 +321,11 @@ mod tests {
         let merged = merge(&base, &incoming, &strategies(&[]));
 
         assert_eq!(
-            merged.exercises.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+            merged
+                .exercises
+                .iter()
+                .map(|e| e.id.as_str())
+                .collect::<Vec<_>>(),
             ["a", "b", "new"],
             "collision keeps the base position; new exercises append"
         );
@@ -367,11 +369,15 @@ mod tests {
         let incoming = course(
             "c",
             vec![
-                ex("a", &[]),          // collides → renamed to a-2
+                ex("a", &[]),         // collides → renamed to a-2
                 ex("z", &["a", "b"]), // prereqs must follow the rename
             ],
         );
-        let merged = merge(&base, &incoming, &strategies(&[("a", MergeStrategy::Rename)]));
+        let merged = merge(
+            &base,
+            &incoming,
+            &strategies(&[("a", MergeStrategy::Rename)]),
+        );
 
         let ids: Vec<&str> = merged.exercises.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, ["a", "b", "a-2", "z"], "renamed exercise appends");
@@ -393,11 +399,7 @@ mod tests {
     #[test]
     fn renamed_lesson_prereqs_follow_the_rename() {
         let base = course_with_lessons("c", vec![lesson("l1", "base")], vec![]);
-        let incoming = course_with_lessons(
-            "c",
-            vec![lesson("l1", "new")],
-            vec![ex("e1", &["l1"])],
-        );
+        let incoming = course_with_lessons("c", vec![lesson("l1", "new")], vec![ex("e1", &["l1"])]);
         let merged = merge(
             &base,
             &incoming,
@@ -426,7 +428,11 @@ mod tests {
         // follows the incoming file (the renamed `a` first).
         let base = course("c", vec![ex("a", &[])]);
         let incoming = course("c", vec![ex("a", &[]), ex("a-2", &[])]);
-        let merged = merge(&base, &incoming, &strategies(&[("a", MergeStrategy::Rename)]));
+        let merged = merge(
+            &base,
+            &incoming,
+            &strategies(&[("a", MergeStrategy::Rename)]),
+        );
 
         let ids: Vec<&str> = merged.exercises.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, ["a", "a-3", "a-2"]);
@@ -455,14 +461,22 @@ mod tests {
         let incoming = course_with_lessons("c", vec![lesson("l1", "new")], vec![]);
         let merged = merge(&base, &incoming, &strategies(&[]));
         assert_eq!(merged.lessons.len(), 1);
-        assert_eq!(merged.lessons[0].body, "new", "Overwrite brings the content");
+        assert_eq!(
+            merged.lessons[0].body, "new",
+            "Overwrite brings the content"
+        );
     }
 
     #[test]
     fn lesson_collision_rename_appends_a_fresh_id() {
         let base = course_with_lessons("c", vec![lesson("l1", "base")], vec![]);
-        let incoming = course_with_lessons("c", vec![lesson("l1", "new"), lesson("l2", "x")], vec![]);
-        let merged = merge(&base, &incoming, &strategies(&[("l1", MergeStrategy::Rename)]));
+        let incoming =
+            course_with_lessons("c", vec![lesson("l1", "new"), lesson("l2", "x")], vec![]);
+        let merged = merge(
+            &base,
+            &incoming,
+            &strategies(&[("l1", MergeStrategy::Rename)]),
+        );
         let ids: Vec<&str> = merged.lessons.iter().map(|l| l.id.as_str()).collect();
         assert_eq!(ids, ["l1", "l1-2", "l2"]);
         assert_eq!(merged.lessons[1].body, "new");
@@ -472,7 +486,11 @@ mod tests {
     fn lesson_collision_skip_drops_the_incoming_lesson() {
         let base = course_with_lessons("c", vec![lesson("l1", "base")], vec![]);
         let incoming = course_with_lessons("c", vec![lesson("l1", "new")], vec![]);
-        let merged = merge(&base, &incoming, &strategies(&[("l1", MergeStrategy::Skip)]));
+        let merged = merge(
+            &base,
+            &incoming,
+            &strategies(&[("l1", MergeStrategy::Skip)]),
+        );
         assert_eq!(merged.lessons.len(), 1);
         assert_eq!(merged.lessons[0].body, "base");
     }
@@ -491,11 +509,7 @@ mod tests {
         assert_eq!(lesson_ids, ["x-2"]);
         assert_eq!(merged.exercises.len(), 1);
         // Skip drops it.
-        let merged = merge(
-            &base,
-            &incoming,
-            &strategies(&[("x", MergeStrategy::Skip)]),
-        );
+        let merged = merge(&base, &incoming, &strategies(&[("x", MergeStrategy::Skip)]));
         assert!(merged.lessons.is_empty());
     }
 

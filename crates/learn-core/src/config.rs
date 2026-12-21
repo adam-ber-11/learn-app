@@ -91,7 +91,9 @@ impl Config {
         };
 
         let db = db_flag.or(file.db).unwrap_or_else(default_db);
-        let courses_dir = courses_flag.or(file.courses_dir).unwrap_or_else(default_courses_dir);
+        let courses_dir = courses_flag
+            .or(file.courses_dir)
+            .unwrap_or_else(default_courses_dir);
 
         if db.as_os_str().is_empty() {
             bail!("empty `db` path — check your flags or config file");

@@ -96,9 +96,7 @@ pub fn run(paths: &Config, course: Option<&str>, all: bool, yes: bool) -> Result
         }
     }
     if pruned > 0 {
-        println!(
-            "pruned {pruned} orphaned row(s) (exercise/lesson no longer in the course file)."
-        );
+        println!("pruned {pruned} orphaned row(s) (exercise/lesson no longer in the course file).");
     }
 
     Ok(())

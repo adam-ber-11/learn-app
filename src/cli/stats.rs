@@ -13,8 +13,8 @@ use chrono::{DateTime, Utc};
 use learn_core::config::Config;
 use learn_core::loader;
 use learn_core::model::progress::{Attempt, Session, format_pct};
-use learn_core::storage::{Gathered, gather};
 use learn_core::storage::export::CourseStats;
+use learn_core::storage::{Gathered, gather};
 
 /// Window of the recent-activity summary.
 pub const ACTIVITY_WINDOW_DAYS: i64 = 7;
@@ -115,9 +115,7 @@ pub fn format_activity(attempts: &[Attempt], sessions: &[Session], now: DateTime
         return format!("Last {ACTIVITY_WINDOW_DAYS} days: no activity.");
     }
     let correct = recent.iter().filter(|a| a.correct).count();
-    let accuracy = format_pct(
-        (!recent.is_empty()).then(|| correct as f64 / recent.len() as f64),
-    );
+    let accuracy = format_pct((!recent.is_empty()).then(|| correct as f64 / recent.len() as f64));
     format!(
         "Last {ACTIVITY_WINDOW_DAYS} days: {} attempt(s) ({accuracy} correct), \
          {recent_sessions} session(s) recorded.",

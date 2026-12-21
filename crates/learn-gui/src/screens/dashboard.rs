@@ -167,8 +167,7 @@ fn render_progress(ui: &mut egui::Ui, data: &ProgressData, p: &Palette) {
     theme::title_ui(ui, "Progress");
     ui.add_space(2.0);
     let accuracy = format_pct(
-        (data.total_attempts > 0)
-            .then(|| data.total_correct as f64 / data.total_attempts as f64),
+        (data.total_attempts > 0).then(|| data.total_correct as f64 / data.total_attempts as f64),
     );
     ui.weak(format!(
         "{} attempt(s) recorded · {accuracy} correct overall",
@@ -280,8 +279,7 @@ fn render_progress(ui: &mut egui::Ui, data: &ProgressData, p: &Palette) {
                         // narrow windows the card drops it instead of
                         // widening the scroll content (accuracy/stability
                         // still read from the stats line).
-                        let show_trend =
-                            card.trend.iter().any(|t| t.is_some()) && row_room > 480.0;
+                        let show_trend = card.trend.iter().any(|t| t.is_some()) && row_room > 480.0;
                         if show_trend {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
                                 ui.weak("accuracy, 12 weeks");

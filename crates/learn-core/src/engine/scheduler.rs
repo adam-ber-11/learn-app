@@ -20,8 +20,8 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use fsrs::{FSRS, FSRSError};
-use rand::rngs::StdRng;
 use rand::RngExt;
+use rand::rngs::StdRng;
 
 use crate::model::course::{Course, Exercise};
 use crate::model::progress::{Rating, SrsState, exercise_key};
@@ -161,13 +161,13 @@ pub fn next_introducible<'a>(
 ) -> Option<&'a Exercise> {
     course.exercises.iter().find(|ex| {
         let key = exercise_key(&course.meta.id, &ex.id);
-        let seen = states
-            .get(key.as_str())
-            .is_some_and(|s| s.introduced);
+        let seen = states.get(key.as_str()).is_some_and(|s| s.introduced);
         if seen {
             return false;
         }
-        ex.prerequisites.iter().all(|p| prereq_met(course, states, read_lessons, p, cfg))
+        ex.prerequisites
+            .iter()
+            .all(|p| prereq_met(course, states, read_lessons, p, cfg))
     })
 }
 
@@ -298,9 +298,7 @@ pub fn adaptive_order(
     let mut pool: Vec<WeakItem> = states
         .iter()
         .filter(|s| {
-            s.introduced
-                && (!seen.contains(&s.exercise_key)
-                    || retrievability(s, now) < threshold)
+            s.introduced && (!seen.contains(&s.exercise_key) || retrievability(s, now) < threshold)
         })
         .filter_map(|s| {
             let r = retrievability(s, now);
@@ -540,10 +538,8 @@ mod tests {
             s.introduced = true;
             owned.push(s);
         }
-        let states: HashMap<&str, &SrsState> = owned
-            .iter()
-            .map(|s| (s.exercise_key.as_str(), s))
-            .collect();
+        let states: HashMap<&str, &SrsState> =
+            owned.iter().map(|s| (s.exercise_key.as_str(), s)).collect();
 
         let no_lessons = HashSet::new();
         assert!(
@@ -661,7 +657,10 @@ mod tests {
         let seen = HashSet::from(["c:fresh".to_string()]);
         let order = adaptive_order(&states, now, &seen, 0.9, &wrongs, &mut noise());
         assert_eq!(
-            order.iter().map(|w| w.exercise_key.as_str()).collect::<Vec<_>>(),
+            order
+                .iter()
+                .map(|w| w.exercise_key.as_str())
+                .collect::<Vec<_>>(),
             vec!["c:weak"]
         );
 
@@ -670,7 +669,10 @@ mod tests {
         let seen = HashSet::from(["c:weak".to_string(), "c:fresh".to_string()]);
         let order = adaptive_order(&states, now, &seen, 0.9, &wrongs, &mut noise());
         assert_eq!(
-            order.iter().map(|w| w.exercise_key.as_str()).collect::<Vec<_>>(),
+            order
+                .iter()
+                .map(|w| w.exercise_key.as_str())
+                .collect::<Vec<_>>(),
             vec!["c:weak"]
         );
     }
@@ -697,5 +699,4 @@ mod tests {
         assert!(rank("c:a").is_finite() && rank("c:b").is_finite());
         assert!((rank("c:a") - rank("c:b")).abs() < 2.0 * FEED_NOISE + 1e-6);
     }
-
 }

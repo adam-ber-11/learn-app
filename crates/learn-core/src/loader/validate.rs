@@ -527,8 +527,7 @@ answer = "a"
         assert!(
             issues
                 .iter()
-                .any(|i| i.level == Level::Warning
-                    && i.message.contains("appears more than once")),
+                .any(|i| i.level == Level::Warning && i.message.contains("appears more than once")),
             "{issues:?}"
         );
 
@@ -543,8 +542,7 @@ title = "c"
         assert!(
             issues
                 .iter()
-                .any(|i| i.level == Level::Warning
-                    && i.message.contains("nothing to serve")),
+                .any(|i| i.level == Level::Warning && i.message.contains("nothing to serve")),
             "{issues:?}"
         );
 
@@ -568,8 +566,7 @@ prerequisites = ["a", "a"]
         assert!(
             issues
                 .iter()
-                .any(|i| i.level == Level::Warning
-                    && i.message.contains("listed twice")),
+                .any(|i| i.level == Level::Warning && i.message.contains("listed twice")),
             "{issues:?}"
         );
     }
@@ -592,19 +589,15 @@ answer = true
         let course = crate::loader::load_str(&PathBuf::from("x.toml"), text).unwrap();
         let issues = validate_course(&course);
         assert!(
-            issues
-                .iter()
-                .any(|i| i.level == Level::Error
-                    && i.exercise_id.is_none()
-                    && i.message.contains("course id")),
+            issues.iter().any(|i| i.level == Level::Error
+                && i.exercise_id.is_none()
+                && i.message.contains("course id")),
             "{issues:?}"
         );
         assert!(
-            issues
-                .iter()
-                .any(|i| i.level == Level::Error
-                    && i.exercise_id.as_deref() == Some("a:b")
-                    && i.message.contains("exercise id")),
+            issues.iter().any(|i| i.level == Level::Error
+                && i.exercise_id.as_deref() == Some("a:b")
+                && i.message.contains("exercise id")),
             "{issues:?}"
         );
     }
@@ -655,9 +648,9 @@ answer = true
             "{issues:?}"
         );
         assert!(
-            issues.iter().any(
-                |i| i.level == Level::Error && i.message.contains("also an exercise id")
-            ),
+            issues
+                .iter()
+                .any(|i| i.level == Level::Error && i.message.contains("also an exercise id")),
             "{issues:?}"
         );
     }

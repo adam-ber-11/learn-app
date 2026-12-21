@@ -423,11 +423,17 @@ fn attempts_delete_for_course_is_scoped() {
     let when = ts(19, 12);
     repo.insert(&sample_attempt("a1", "demo:d1", when)).unwrap();
     repo.insert(&sample_attempt("a2", "demo:d2", when)).unwrap();
-    repo.insert(&sample_attempt("a3", "other:o1", when)).unwrap();
+    repo.insert(&sample_attempt("a3", "other:o1", when))
+        .unwrap();
 
     assert_eq!(repo.delete_for_course("demo").unwrap(), 2);
     let left: Vec<String> = {
-        let mut keys: Vec<String> = repo.all().unwrap().into_iter().map(|a| a.exercise_key).collect();
+        let mut keys: Vec<String> = repo
+            .all()
+            .unwrap()
+            .into_iter()
+            .map(|a| a.exercise_key)
+            .collect();
         keys.sort();
         keys
     };
@@ -448,7 +454,12 @@ fn attempts_delete_for_course_escapes_like_wildcards() {
 
     assert_eq!(repo.delete_for_course("a_b").unwrap(), 1);
     assert_eq!(repo.delete_for_course("5%").unwrap(), 1);
-    let mut left: Vec<String> = repo.all().unwrap().into_iter().map(|a| a.exercise_key).collect();
+    let mut left: Vec<String> = repo
+        .all()
+        .unwrap()
+        .into_iter()
+        .map(|a| a.exercise_key)
+        .collect();
     left.sort();
     assert_eq!(left, ["5x:x1", "axb:x1"]);
 }
@@ -503,9 +514,11 @@ fn strip_course_updates_mixed_sessions_and_drops_empty_ones() {
     );
 
     // att1 detached (its session went), att2 untouched.
-    assert!(attempts.for_exercise("demo:d1").unwrap()[0]
-        .session_id
-        .is_none());
+    assert!(
+        attempts.for_exercise("demo:d1").unwrap()[0]
+            .session_id
+            .is_none()
+    );
     assert_eq!(attempts.for_session("s2").unwrap().len(), 1);
 
     // Stripping a course no session references is a no-op.
@@ -595,7 +608,10 @@ fn lesson_state_round_trips_and_tracks_reads() {
 
     // Marking unread deletes the row.
     assert!(lessons.delete("demo:l1").unwrap());
-    assert!(!lessons.delete("demo:l1").unwrap(), "second delete is a no-op");
+    assert!(
+        !lessons.delete("demo:l1").unwrap(),
+        "second delete is a no-op"
+    );
     assert!(lessons.get("demo:l1").unwrap().is_none());
 }
 
@@ -896,8 +912,8 @@ fn bundle_round_trip_carries_db_courses_and_manifest() {
     seeded_db(&db);
 
     let zip = dir.join("backup.zip");
-    let report = learn_core::storage::backup::write_bundle(&zip, &db, &courses_dir, ts(20, 9))
-        .unwrap();
+    let report =
+        learn_core::storage::backup::write_bundle(&zip, &db, &courses_dir, ts(20, 9)).unwrap();
     assert_eq!(
         report.courses,
         vec!["a.toml".to_string(), "b.toml".to_string()],
@@ -959,8 +975,8 @@ fn bundle_without_a_database_entry_fails() {
     assert!(err.to_string().contains("database.db"), "{err}");
 
     // A missing database source is an error too (not an empty copy).
-    let err = learn_core::storage::backup::write_database_copy(&dir.join("gone.db"), &zip)
-        .unwrap_err();
+    let err =
+        learn_core::storage::backup::write_database_copy(&dir.join("gone.db"), &zip).unwrap_err();
     assert!(err.to_string().contains("does not exist"), "{err}");
 
     std::fs::remove_dir_all(&dir).unwrap();
@@ -985,8 +1001,7 @@ fn bundle_format_mismatch_is_refused() {
                 "app_version": "99", "database": "database.db", "courses": []}"#,
         )
         .unwrap();
-        w.start_file(learn_core::storage::BUNDLE_DB, opts)
-            .unwrap();
+        w.start_file(learn_core::storage::BUNDLE_DB, opts).unwrap();
         // A valid (empty, migrated) SQLite database.
         let seed = dir.join("seed.db");
         db::open(&seed).unwrap();

@@ -9,9 +9,7 @@ use chrono::Utc;
 use eframe::egui;
 use egui::{RichText, vec2};
 
-use learn_core::engine::session::{
-    PREF_DAILY_NEW, PREF_DESIRED_RETENTION, PREF_MASTERY_STREAK,
-};
+use learn_core::engine::session::{PREF_DAILY_NEW, PREF_DESIRED_RETENTION, PREF_MASTERY_STREAK};
 use learn_core::storage::{
     PrefsRepository as _, SqlitePrefs, SqliteSrs, SrsRepository as _,
     backup::{restore_bundle, restore_database, write_bundle, write_database_copy},
@@ -429,12 +427,11 @@ impl LearnApp {
                         Ok(()) => {
                             self.snapshot_path = path_display.clone();
                             match self.reload_after_restore() {
-                                Ok(()) => {
-                                    self.set_message(true, format!("Restored database from `{path_display}`."))
-                                }
-                                Err(e) => {
-                                    self.set_message(false, format!("Import failed: {e:#}"))
-                                }
+                                Ok(()) => self.set_message(
+                                    true,
+                                    format!("Restored database from `{path_display}`."),
+                                ),
+                                Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
                             }
                         }
                         Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
@@ -515,7 +512,10 @@ fn knob_label(ui: &mut egui::Ui, text: &str) {
     let (top, bot) = (12.5, 5.5);
     ui.vertical(|ui| {
         ui.add_space(top);
-        ui.add_sized(vec2(width, 0.0), egui::Label::new(RichText::new(text)).wrap());
+        ui.add_sized(
+            vec2(width, 0.0),
+            egui::Label::new(RichText::new(text)).wrap(),
+        );
         ui.add_space(bot);
     });
 }
@@ -537,10 +537,7 @@ impl LearnApp {
             .map(|n| n.to_string_lossy().into_owned())
             .filter(|n| !n.is_empty())
             .filter(|n| {
-                ext.is_empty()
-                    || Path::new(n.as_str())
-                        .extension()
-                        .is_some_and(|e| e == ext)
+                ext.is_empty() || Path::new(n.as_str()).extension().is_some_and(|e| e == ext)
             })
             .unwrap_or_else(|| {
                 self.db_path

@@ -156,9 +156,7 @@ pub fn write_bundle(
         .start_file(BUNDLE_MANIFEST, options)
         .context("starting the manifest entry")?;
     writer
-        .write_all(
-            &serde_json::to_vec_pretty(&manifest).context("serializing the manifest")?,
-        )
+        .write_all(&serde_json::to_vec_pretty(&manifest).context("serializing the manifest")?)
         .context("writing the manifest entry")?;
 
     for (name, path) in &course_files {
@@ -173,7 +171,9 @@ pub fn write_bundle(
     writer
         .start_file(BUNDLE_DB, options)
         .context("starting the database entry")?;
-    writer.write_all(&db_bytes).context("writing the database entry")?;
+    writer
+        .write_all(&db_bytes)
+        .context("writing the database entry")?;
 
     writer.finish().context("finishing the bundle zip")?;
     Ok(BundleReport {
@@ -192,8 +192,8 @@ pub fn restore_bundle(
 ) -> Result<RestoreReport> {
     let file = std::fs::File::open(zip_path)
         .with_context(|| format!("opening the bundle `{}`", zip_path.display()))?;
-    let mut archive =
-        ZipArchive::new(file).with_context(|| format!("reading the bundle `{}`", zip_path.display()))?;
+    let mut archive = ZipArchive::new(file)
+        .with_context(|| format!("reading the bundle `{}`", zip_path.display()))?;
 
     // Manifest first — provenance check; a missing manifest is fine.
     if let Ok(mut entry) = archive.by_name(BUNDLE_MANIFEST) {
@@ -201,8 +201,8 @@ pub fn restore_bundle(
         entry
             .read_to_string(&mut text)
             .with_context(|| format!("reading `{BUNDLE_MANIFEST}`"))?;
-        let manifest: Manifest = serde_json::from_str(&text)
-            .with_context(|| format!("parsing `{BUNDLE_MANIFEST}`"))?;
+        let manifest: Manifest =
+            serde_json::from_str(&text).with_context(|| format!("parsing `{BUNDLE_MANIFEST}`"))?;
         if manifest.format != BUNDLE_FORMAT {
             bail!(
                 "`{}` uses bundle format {} — this build reads format {BUNDLE_FORMAT}",
@@ -230,9 +230,12 @@ pub fn restore_bundle(
     // backup. Stage it in the temp dir: the restore API takes a path.
     let staged = std::env::temp_dir().join(format!("learn_bundle_{}.db", uuid::Uuid::new_v4()));
     {
-        let mut entry = archive
-            .by_name(BUNDLE_DB)
-            .with_context(|| format!("the bundle `{}` has no `{BUNDLE_DB}` entry", zip_path.display()))?;
+        let mut entry = archive.by_name(BUNDLE_DB).with_context(|| {
+            format!(
+                "the bundle `{}` has no `{BUNDLE_DB}` entry",
+                zip_path.display()
+            )
+        })?;
         let mut buf = Vec::new();
         entry
             .read_to_end(&mut buf)
@@ -256,8 +259,7 @@ pub fn restore_bundle(
                 .read_to_end(&mut buf)
                 .with_context(|| format!("reading `{prefix}{name}`"))?;
             let dest = courses_dir.join(name);
-            std::fs::write(&dest, &buf)
-                .with_context(|| format!("writing `{}`", dest.display()))?;
+            std::fs::write(&dest, &buf).with_context(|| format!("writing `{}`", dest.display()))?;
             // A corrupt course in the bundle should fail the restore, not
             // surface as a missing course at the next `load_dir`.
             crate::loader::load_file(&dest)

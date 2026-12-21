@@ -221,4 +221,3 @@ pub fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Settings { command } => settings::run(&paths, command),
     }
 }
-

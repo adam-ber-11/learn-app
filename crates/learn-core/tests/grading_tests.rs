@@ -178,9 +178,9 @@ fn dispatcher_defends_against_wrong_variants() {
 fn per_kind_graders_are_directly_usable() {
     use learn_core::grading::choice::ChoiceGrader;
     use learn_core::grading::flashcard::FlashcardGrader;
-    use learn_core::grading::pair_match::MatchGrader;
     use learn_core::grading::numeric::NumericGrader;
     use learn_core::grading::order::OrderGrader;
+    use learn_core::grading::pair_match::MatchGrader;
     use learn_core::grading::text::TextGrader;
 
     let ex = exercise(ExerciseKind::TrueFalse { answer: false });

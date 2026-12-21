@@ -137,10 +137,7 @@ pub fn list(paths: &Config, course_filter: Option<&str>, json: bool) -> Result<(
         );
     }
     let unread = entries.iter().filter(|e| !e.read).count();
-    println!(
-        "\n{} lesson(s), {unread} unread.",
-        entries.len()
-    );
+    println!("\n{} lesson(s), {unread} unread.", entries.len());
     Ok(())
 }
 
@@ -162,10 +159,16 @@ pub fn show(
     let course = courses
         .iter()
         .find(|c| c.meta.id == course_id)
-        .with_context(|| format!("unknown course `{course_id}` (available: {})", {
-            let ids: Vec<&str> = courses.iter().map(|c| c.meta.id.as_str()).collect();
-            if ids.is_empty() { "<none>".to_string() } else { ids.join(", ") }
-        }))?;
+        .with_context(|| {
+            format!("unknown course `{course_id}` (available: {})", {
+                let ids: Vec<&str> = courses.iter().map(|c| c.meta.id.as_str()).collect();
+                if ids.is_empty() {
+                    "<none>".to_string()
+                } else {
+                    ids.join(", ")
+                }
+            })
+        })?;
     let lesson = course
         .lesson(lesson_id)
         .with_context(|| format!("lesson `{course_id}:{lesson_id}` not found"))?;
@@ -177,8 +180,8 @@ pub fn show(
     let body = lesson.body.clone();
 
     if mark_read || mark_unread {
-        let mut engine = Engine::new(courses, Some(&paths.db))
-            .context("opening the lesson database")?;
+        let mut engine =
+            Engine::new(courses, Some(&paths.db)).context("opening the lesson database")?;
         if mark_read {
             engine.mark_read(course_id, lesson_id)?;
         } else {

@@ -60,11 +60,7 @@ pub fn course_hash(ids_and_hashes: impl IntoIterator<Item = (String, String)>) -
 
 /// [`course_hash`] over a loaded course's exercises (convenience wrapper).
 pub fn course_hash_of(exercises: &[Exercise]) -> String {
-    course_hash(
-        exercises
-            .iter()
-            .map(|e| (e.id.clone(), content_hash(e))),
-    )
+    course_hash(exercises.iter().map(|e| (e.id.clone(), content_hash(e))))
 }
 
 /// [`course_hash`] over a course's *whole* content — exercises **and**
@@ -76,7 +72,11 @@ pub fn course_hash_of_content(exercises: &[Exercise], lessons: &[Lesson]) -> Str
         exercises
             .iter()
             .map(|e| (e.id.clone(), content_hash(e)))
-            .chain(lessons.iter().map(|l| (l.id.clone(), lesson_content_hash(l)))),
+            .chain(
+                lessons
+                    .iter()
+                    .map(|l| (l.id.clone(), lesson_content_hash(l))),
+            ),
     )
 }
 
@@ -134,8 +134,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let via_map =
-            crate::hash::course_hash(sorted_map.into_iter().map(|(k, v)| (k, v.clone())));
+        let via_map = crate::hash::course_hash(sorted_map.into_iter().map(|(k, v)| (k, v.clone())));
         assert_eq!(forward, via_map);
 
         // Content sensitivity carries through.

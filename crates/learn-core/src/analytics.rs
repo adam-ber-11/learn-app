@@ -73,7 +73,9 @@ pub fn activity_grid(
     let today = now.with_timezone(&offset).date_naive();
     let mut by_day: std::collections::BTreeMap<NaiveDate, (usize, usize)> = Default::default();
     for a in attempts {
-        let entry = by_day.entry(a.ts.with_timezone(&offset).date_naive()).or_default();
+        let entry = by_day
+            .entry(a.ts.with_timezone(&offset).date_naive())
+            .or_default();
         entry.0 += 1;
         if a.correct {
             entry.1 += 1;
@@ -370,6 +372,10 @@ mod tests {
         // (current 0), the local calendar sees yesterday's study day
         // (current 1 via the yesterday anchor).
         assert_eq!(streaks(&attempts, now, utc()).current, 0, "stale in UTC");
-        assert_eq!(streaks(&attempts, now, offset).current, 1, "yesterday local");
+        assert_eq!(
+            streaks(&attempts, now, offset).current,
+            1,
+            "yesterday local"
+        );
     }
 }

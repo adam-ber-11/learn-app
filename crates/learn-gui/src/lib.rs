@@ -128,13 +128,7 @@ pub fn run(courses: Vec<Course>, db_path: PathBuf, courses_dir: PathBuf) -> efra
     eframe::run_native(
         "learn",
         options,
-        Box::new(move |_cc| {
-            Ok(Box::new(app::LearnApp::new(
-                courses,
-                db_path,
-                courses_dir,
-            )))
-        }),
+        Box::new(move |_cc| Ok(Box::new(app::LearnApp::new(courses, db_path, courses_dir)))),
     )
 }
 
@@ -154,8 +148,7 @@ mod tests {
         assert_eq!((sw, sh), (64, 64));
         assert_eq!(small.len(), 64 * 64 * 4);
         let mean = |px: &[u8], c: usize| -> f32 {
-            px.iter().skip(c).step_by(4).map(|&v| v as f32).sum::<f32>()
-                / (px.len() / 4) as f32
+            px.iter().skip(c).step_by(4).map(|&v| v as f32).sum::<f32>() / (px.len() / 4) as f32
         };
         for c in 0..4 {
             assert!(

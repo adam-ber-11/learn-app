@@ -53,7 +53,9 @@ pub enum StorageError {
     },
 
     /// The database schema is from a *newer* build of the app.
-    #[error("database `{path}` is at schema v{found} — this build knows up to v{known} (update `learn`, or point `--db` at another file)")]
+    #[error(
+        "database `{path}` is at schema v{found} — this build knows up to v{known} (update `learn`, or point `--db` at another file)"
+    )]
     FutureVersion {
         /// The database file.
         path: String,
@@ -104,11 +106,10 @@ pub fn open(path: &Path) -> Result<Connection> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
-    let mut conn = Connection::open(path)
-        .map_err(|source| StorageError::Open {
-            path: path.display().to_string(),
-            source,
-        })?;
+    let mut conn = Connection::open(path).map_err(|source| StorageError::Open {
+        path: path.display().to_string(),
+        source,
+    })?;
     apply_pragmas(&conn)?;
     migrate(&mut conn, &path.display().to_string())?;
     Ok(conn)

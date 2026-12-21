@@ -480,7 +480,9 @@ fn lesson_tuple(row: &Row<'_>) -> rusqlite::Result<(String, String, String, Stri
     ))
 }
 
-fn lesson_from((lesson_key, course_id, content_hash, read_at): (String, String, String, String)) -> Result<LessonState> {
+fn lesson_from(
+    (lesson_key, course_id, content_hash, read_at): (String, String, String, String),
+) -> Result<LessonState> {
     Ok(LessonState {
         lesson_key,
         course_id,
@@ -541,9 +543,10 @@ impl LessonRepository for SqliteLessons<'_> {
     }
 
     fn delete_for_course(&self, course_id: &str) -> Result<usize> {
-        let n = self
-            .conn
-            .execute("DELETE FROM lesson_state WHERE course_id = ?1", params![course_id])?;
+        let n = self.conn.execute(
+            "DELETE FROM lesson_state WHERE course_id = ?1",
+            params![course_id],
+        )?;
         Ok(n)
     }
 
@@ -669,10 +672,7 @@ impl SessionRepository for SqliteSessions<'_> {
             let ids: Vec<String> = serde_json::from_str(&json)
                 .map_err(|e| StorageError::InvalidValue(format!("course_ids: {e}")))?;
             let original = ids.len();
-            let kept: Vec<String> = ids
-                .into_iter()
-                .filter(|c| c != course_id)
-                .collect();
+            let kept: Vec<String> = ids.into_iter().filter(|c| c != course_id).collect();
             if kept.is_empty() {
                 // Detach the attempts first, then drop the session row.
                 self.conn.execute(

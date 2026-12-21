@@ -136,10 +136,9 @@ fn reset_flags_parse() {
 
 #[test]
 fn lessons_and_lesson_commands_parse() {
-    let cli = learn_app::cli::Cli::try_parse_from([
-        "learn", "lessons", "--course", "math", "--json",
-    ])
-    .unwrap();
+    let cli =
+        learn_app::cli::Cli::try_parse_from(["learn", "lessons", "--course", "math", "--json"])
+            .unwrap();
     match cli.command {
         Some(learn_app::cli::Command::Lessons { course, json }) => {
             assert_eq!(course.as_deref(), Some("math"));
@@ -149,7 +148,11 @@ fn lessons_and_lesson_commands_parse() {
     }
 
     let cli = learn_app::cli::Cli::try_parse_from([
-        "learn", "lesson", "math", "math-lesson-1", "--mark-read",
+        "learn",
+        "lesson",
+        "math",
+        "math-lesson-1",
+        "--mark-read",
     ])
     .unwrap();
     match cli.command {
@@ -287,8 +290,7 @@ fn backup_and_import_round_trip() {
     .unwrap();
     {
         let courses = learn_core::loader::load_dir(&cfg.courses_dir).unwrap();
-        let mut engine =
-            learn_core::engine::Engine::new(courses, Some(&cfg.db)).unwrap();
+        let mut engine = learn_core::engine::Engine::new(courses, Some(&cfg.db)).unwrap();
         engine.begin_session().unwrap();
         engine.next().unwrap().expect("an exercise");
         engine
@@ -302,7 +304,10 @@ fn backup_and_import_round_trip() {
     learn_app::cli::backup::run_backup(&cfg, Some(zip.clone())).unwrap();
     let (cfg2, dir2) = temp_cfg("restore");
     learn_app::cli::backup::run_import(&cfg2, &zip).unwrap();
-    assert!(dir2.join("courses").join("a.toml").is_file(), "course restored");
+    assert!(
+        dir2.join("courses").join("a.toml").is_file(),
+        "course restored"
+    );
     let conn2 = learn_core::storage::open(&cfg2.db).unwrap();
     let attempts: i64 = conn2
         .query_row("SELECT COUNT(*) FROM attempts", [], |r| r.get(0))

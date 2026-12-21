@@ -31,9 +31,7 @@ pub fn run_backup(paths: &Config, out: Option<PathBuf>) -> Result<()> {
         Some(path) => path,
         None => {
             let stamp = Utc::now().format("%Y%m%d-%H%M%S");
-            paths
-                .db
-                .with_file_name(format!("backup-{stamp}.zip"))
+            paths.db.with_file_name(format!("backup-{stamp}.zip"))
         }
     };
 
@@ -110,8 +108,7 @@ pub fn run_import(paths: &Config, path: &Path) -> Result<()> {
 
 /// The lowercased file extension, if any.
 fn extension_of(path: &std::path::Path) -> Option<String> {
-    path.extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
+    path.extension().map(|e| e.to_string_lossy().to_lowercase())
 }
 
 #[cfg(test)]
@@ -120,7 +117,10 @@ mod tests {
 
     #[test]
     fn extension_dispatch_is_case_insensitive() {
-        assert_eq!(extension_of(Path::new("a.BAK.JSON")).as_deref(), Some("json"));
+        assert_eq!(
+            extension_of(Path::new("a.BAK.JSON")).as_deref(),
+            Some("json")
+        );
         assert_eq!(extension_of(Path::new("x.db")).as_deref(), Some("db"));
         assert_eq!(extension_of(Path::new("noext")).as_deref(), None);
     }

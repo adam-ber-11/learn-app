@@ -408,8 +408,14 @@ mod display_tests {
         // Display order: canonical c, a, b.
         let next = next_up(ex, Some(vec![2, 0, 1]), None, None, None);
         // Display position 2 → canonical option 0 ("a"); position 1 → "c".
-        assert_eq!(parse_with_display(&next, "2").unwrap(), UserAnswer::Choice(0));
-        assert_eq!(parse_with_display(&next, "1").unwrap(), UserAnswer::Choice(2));
+        assert_eq!(
+            parse_with_display(&next, "2").unwrap(),
+            UserAnswer::Choice(0)
+        );
+        assert_eq!(
+            parse_with_display(&next, "1").unwrap(),
+            UserAnswer::Choice(2)
+        );
         assert!(parse_with_display(&next, "4").is_err(), "out of range");
         assert!(parse_with_display(&next, "").is_err(), "empty line");
     }
@@ -436,9 +442,18 @@ mod display_tests {
     #[test]
     fn match_maps_both_display_axes() {
         let pairs = vec![
-            MatchPair { left: "l1".into(), right: "r1".into() },
-            MatchPair { left: "l2".into(), right: "r2".into() },
-            MatchPair { left: "l3".into(), right: "r3".into() },
+            MatchPair {
+                left: "l1".into(),
+                right: "r1".into(),
+            },
+            MatchPair {
+                left: "l2".into(),
+                right: "r2".into(),
+            },
+            MatchPair {
+                left: "l3".into(),
+                right: "r3".into(),
+            },
         ];
         let ex = exercise(ExerciseKind::Match { pairs });
         // Displayed rows: canonical lefts 2, 0, 1. Displayed columns:
@@ -454,6 +469,9 @@ mod display_tests {
         );
         // One answer per displayed left, or error.
         assert!(parse_with_display(&next, "1, 2").is_err());
-        assert!(parse_with_display(&next, "9, 1, 2").is_err(), "out of range");
+        assert!(
+            parse_with_display(&next, "9, 1, 2").is_err(),
+            "out of range"
+        );
     }
 }

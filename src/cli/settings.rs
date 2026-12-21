@@ -10,9 +10,7 @@
 use anyhow::{Result, anyhow, bail};
 
 use learn_core::config::Config;
-use learn_core::engine::session::{
-    PREF_DAILY_NEW, PREF_DESIRED_RETENTION, PREF_MASTERY_STREAK,
-};
+use learn_core::engine::session::{PREF_DAILY_NEW, PREF_DESIRED_RETENTION, PREF_MASTERY_STREAK};
 use learn_core::storage::{PrefsRepository as _, SqlitePrefs, open};
 
 /// `learn settings` (list) / `learn settings set KEY VALUE` /

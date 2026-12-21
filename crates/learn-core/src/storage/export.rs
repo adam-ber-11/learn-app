@@ -274,7 +274,14 @@ pub fn gather(conn: &Connection, courses: &[Course], now: DateTime<Utc>) -> Resu
     let sessions = SqliteSessions::new(conn).all()?;
     let lessons = SqliteLessons::new(conn).all()?;
     let config = stored_config(conn);
-    let snapshot = build_snapshot(courses, &srs, &attempts, &lessons, now, config.mastery_streak);
+    let snapshot = build_snapshot(
+        courses,
+        &srs,
+        &attempts,
+        &lessons,
+        now,
+        config.mastery_streak,
+    );
     Ok(Gathered {
         snapshot,
         attempts,

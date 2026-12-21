@@ -18,7 +18,7 @@ use rusqlite::Connection;
 use crate::model::course::Course;
 
 use super::db::Result;
-use super::repo::{LessonRepository as _, SrsRepository as _, SqliteLessons, SqliteSrs};
+use super::repo::{LessonRepository as _, SqliteLessons, SqliteSrs, SrsRepository as _};
 
 /// How many rows [`prune_orphans`] deleted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -22,16 +22,16 @@ use crate::model::progress::Rating;
 
 pub mod choice;
 pub mod flashcard;
-pub mod pair_match;
 pub mod numeric;
 pub mod order;
+pub mod pair_match;
 pub mod text;
 
 use choice::ChoiceGrader;
 use flashcard::FlashcardGrader;
-use pair_match::MatchGrader;
 use numeric::NumericGrader;
 use order::OrderGrader;
+use pair_match::MatchGrader;
 use text::TextGrader;
 
 /// The user's answer to an exercise, in the shape the grader consumes it.
