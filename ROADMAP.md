@@ -487,6 +487,40 @@ no migrations owed:
 
 ---
 
+## ✅ Windows support + CI/release pipelines (2026-12-21)
+
+- **Windows**: the workspace builds/tests/clippy-clean on
+  `windows-latest`; the glow backend and native dialogs were already
+  cross-platform, the work was the test sweep below plus one fix: the
+  size-trimmed eframe feature list had dropped `x11` (X11-only desktops
+  lost the GUI) — both Linux display backends are on again.
+- **Test sweep for Windows file semantics**: SQLite opens files without
+  `FILE_SHARE_DELETE`, so every test that removes a temp dir while a
+  connection/engine/app is alive now drops the handle first (engine_tests ×4,
+  db.rs ×2, cli_smoke ×2, render_tests ×1).
+- **Render-test clock pin**: `LearnApp::test_clock` (2026-12-20 12:00 +01:00,
+  offset included) replaces `Utc::now()` / `Local::now()` on the
+  date-dependent screens (Progress/Courses/History) and pins `Engine`
+  sessions via `set_now` — the PNG baselines and session stamps no longer
+  drift with the capture day or machine timezone; baselines rebaselined once
+  against the pinned clock.
+- **CI** (`.github/workflows/ci.yml`): push/PR → Linux + Windows matrix
+  running `cargo fmt --check`, the headless build, `cargo test --workspace`
+  and both clippy configurations (`-D warnings`), with `rust-cache`.
+- **Release** (`.github/workflows/release.yml`): tag `v*` (or
+  `workflow_dispatch`) → per-OS archives (linux/windows/macos, desktop files
+  on Linux) + `SHA256SUMS`, published via `gh release create`; a guard step
+  fails when the tag doesn't match the crate version. crates.io publishing
+  stays manual.
+- **rustfmt**: one-time workspace reformat (191 spots); CI gates on
+  `cargo fmt --check` from now on.
+- **Docs**: README/AGENTS/DECISIONS/ARCHITECTURE state the Windows data dir
+  (`%APPDATA%\learn_app\data`); DECISIONS gains locked rows (Linux display
+  backends, render-test clock, CI & release); CONVENTIONS' definition of done
+  gains the CI gate; CHANGELOG `[Unreleased]`.
+
+---
+
 ## 💭 Backlog (unscheduled)
 
 | Item | Notes |

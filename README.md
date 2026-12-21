@@ -72,8 +72,8 @@ and iterate on the warnings. Drop the file into `<app data dir>/courses/`
 
 By default the database and course files live in the platform's standard
 app-data directory — `$XDG_DATA_HOME/learn_app` on Linux,
-`~/Library/Application Support/learn_app` on macOS, `%APPDATA%\learn_app` on
-Windows:
+`~/Library/Application Support/learn_app` on macOS, `%APPDATA%\learn_app\data`
+on Windows:
 
 ```text
 <app data dir>/learn_app.db    # SQLite database
@@ -110,6 +110,10 @@ icon into `~/.local/share/applications` and
 
 ## Notes
 
+- **Windows support.** The binary builds and runs on
+  `x86_64-pc-windows-msvc` (the release pipeline ships a zip per tag); the
+  build needs the MSVC toolchain for the bundled SQLite. Data lives in
+  `%APPDATA%\learn_app\data`. CI exercises Linux + Windows on every push.
 - **AI-assisted codebase, published as is.** The code (and these docs) were
   written with heavy AI assistance and are maintained on a best-effort
   basis: no support commitments, no stability guarantees beyond semver,

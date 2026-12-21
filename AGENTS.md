@@ -21,7 +21,7 @@ hygiene — details in `ROADMAP.md`). Three crates:
   export, the backup bundle (database copy + everything zip), orphan-row
   pruning, progress analytics, path config (defaults = platform app-data
   dir via `directories` — `$XDG_DATA_HOME/learn_app` /
-  `~/Library/Application Support/learn_app` / `%APPDATA%\learn_app` —
+  `~/Library/Application Support/learn_app` / `%APPDATA%\learn_app\data` —
   holding `learn_app.db` + `courses/`), and the pure typed-line parser.
 - **`crates/learn-gui`** — the egui front end: course picker, full session
   flow, markdown rendering, hints, feedback, summaries, dashboard, course
@@ -99,6 +99,11 @@ LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline render PNGs
   in the same commit.
 - Every milestone ends green: tests, clippy (default **and**
   `--no-default-features`), the fixture courses validate.
+- **CI gates the repo:** `.github/workflows/ci.yml` runs `cargo fmt
+  --check`, the headless build, the workspace tests and clippy (both
+  feature configs, `-D warnings`) on Linux **and** Windows;
+  `.github/workflows/release.yml` packages tag `v*` into per-OS archives +
+  `SHA256SUMS` and publishes them. Keep both workflows green.
 - Dependencies have a 5-day cooldown (`.cargo/config.toml`, Cargo ≥ 1.100):
   resolutions skip versions published in the last 5 days (supply-chain
   buffer; `Cargo.lock` entries are exempt). For an urgent fix to a too-new

@@ -166,8 +166,8 @@ Settings reset shares the helper.
 NULL) unless `--purge` removes them too.
 
 `learn_app.db` inside the platform app-data directory (`$XDG_DATA_HOME/learn_app`
-on Linux, `~/Library/Application Support/learn_app` on macOS, `%APPDATA%\learn_app`
-on Windows; overridden by `--db` / `learn.toml`). Migrations: an ordered
+on Linux, `~/Library/Application Support/learn_app` on macOS,
+`%APPDATA%\learn_app\data` on Windows; overridden by `--db` / `learn.toml`). Migrations: an ordered
 array of step functions behind `PRAGMA user_version`, no external migration
 crate. Settings → Data backs it up
 on top: a standalone database copy (`.db`, via the online backup API) or a full

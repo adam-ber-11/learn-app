@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Windows support in CI** — the workspace builds, tests and clippy-clean on
+  `windows-latest` as part of `.github/workflows/ci.yml` (Linux + Windows
+  matrix); data lives in `%APPDATA%\learn_app\data`.
+- **CI pipeline** (`.github/workflows/ci.yml`) — `cargo fmt --check`, the
+  headless build, `cargo test --workspace` and both clippy configurations
+  (`-D warnings`) on every push/PR.
+- **Release pipeline** (`.github/workflows/release.yml`) — tag `v*` (or
+  `workflow_dispatch`) builds `learn` for Linux, Windows and macOS, packages
+  each with the desktop-integration files, and publishes the archives +
+  `SHA256SUMS` as a GitHub Release. crates.io publishing stays manual.
+
+### Changed
+
+- **rustfmt across the workspace** — one-time reformat; CI now gates on
+  `cargo fmt --check`.
+- **Render tests pin the wall clock** (`LearnApp::test_clock`) — the
+  Progress/Courses/History snapshots no longer drift with the capture day or
+  the machine's timezone; baselines rebaselined once against the pinned
+  clock.
+
+### Fixed
+
+- **X11 sessions** — the size-trimmed eframe feature list kept only
+  `wayland`; `x11` is back (X11-only desktops had lost the GUI).
+- Test cleanup no longer races SQLite's open files on Windows (connections
+  are dropped before temp-dir removal).
+
 ## [0.1.0] — first release
 
 A GUI-first guided study app: self-contained TOML course files define
