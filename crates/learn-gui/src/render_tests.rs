@@ -62,6 +62,29 @@ fn temp_courses_dir() -> std::path::PathBuf {
     std::env::temp_dir()
 }
 
+/// The wall-clock instant + local offset every render test pins to: the
+/// committed PNG baselines were captured on 2026-12-20 at +01:00, and the
+/// Progress/Courses screens bucket attempts by *local* calendar day and
+/// count due rows against `now` — an unpinned clock makes the snapshots
+/// match only on the capture day (and only on machines at that offset).
+/// Same idea as the per-test `session_seed` pins below.
+fn pinned_clock() -> (chrono::DateTime<chrono::Utc>, chrono::FixedOffset) {
+    let now = chrono::DateTime::parse_from_rfc3339("2026-12-20T12:00:00+01:00")
+        .expect("test clock parses")
+        .with_timezone(&chrono::Utc);
+    let offset = chrono::FixedOffset::east_opt(3600).expect("utc+1 offset");
+    (now, offset)
+}
+
+/// [`LearnApp::new`] with the render-test clock pinned — every harness in
+/// this module builds through it so the snapshots stay date- and
+/// machine-independent.
+fn app(courses: Vec<Course>, db: std::path::PathBuf) -> LearnApp {
+    let mut app = LearnApp::new(courses, db, temp_courses_dir());
+    app.test_clock = Some(pinned_clock());
+    app
+}
+
 /// One plausible answer per kind (grading correctness is irrelevant here —
 /// the dashboard just needs a varied attempt log).
 fn seed_answer(next: &NextUp) -> UserAnswer {
@@ -217,7 +240,7 @@ fn renders_every_screen_in_the_default_theme() {
     let courses = fixture_courses();
     let db = temp_db("screens");
     seed(&courses, &db);
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         // The header's theme ComboBox carries no accessible name of its own.
@@ -299,7 +322,7 @@ fn renders_the_alternative_themes() {
     let courses = fixture_courses();
     let db = temp_db("themes");
     seed(&courses, &db);
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -327,7 +350,7 @@ fn renders_the_history_table_in_a_narrow_window() {
     let courses = fixture_courses();
     let db = temp_db("narrow");
     seed(&courses, &db);
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -368,7 +391,7 @@ fn renders_the_progress_page_in_a_narrow_window() {
     let courses = fixture_courses();
     let db = temp_db("progress-narrow");
     seed(&courses, &db);
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -403,7 +426,7 @@ fn renders_the_progress_page_in_a_wide_window() {
     let courses = fixture_courses();
     let db = temp_db("progress-wide");
     seed(&courses, &db);
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -434,7 +457,7 @@ fn renders_the_progress_page_in_a_wide_window() {
 fn new_session_leaves_the_summary_screen() {
     let courses = fixture_courses();
     let db = temp_db("done");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -478,7 +501,7 @@ fn renders_practice_options_and_the_early_badge() {
     let courses = fixture_courses();
     let db = temp_db("practice");
     seed(&courses, &db);
-    let app = LearnApp::new(courses.clone(), db.clone(), temp_courses_dir());
+    let app = app(courses.clone(), db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -548,7 +571,7 @@ fn renders_stacked_markdown_and_the_theme_menu() {
     )
     .expect("fixture course");
     let db = temp_db("markdown");
-    let app = LearnApp::new(vec![course], db.clone(), temp_courses_dir());
+    let app = app(vec![course], db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -603,7 +626,7 @@ fn renders_stacked_markdown_and_the_theme_menu() {
 #[test]
 fn enter_on_the_practice_n_field_focuses_start_practice() {
     let db = temp_db("practice-enter");
-    let app = LearnApp::new(fixture_courses(), db.clone(), temp_courses_dir());
+    let app = app(fixture_courses(), db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -648,7 +671,7 @@ fn enter_on_the_practice_n_field_focuses_start_practice() {
 #[test]
 fn settings_rows_share_their_baseline() {
     let db = temp_db("align");
-    let app = LearnApp::new(fixture_courses(), db.clone(), temp_courses_dir());
+    let app = app(fixture_courses(), db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -681,7 +704,7 @@ fn renders_the_fast_cycle_result_toast() {
     )
     .expect("fixture course");
     let db = temp_db("fast-cycle");
-    let app = LearnApp::new(vec![course], db.clone(), temp_courses_dir());
+    let app = app(vec![course], db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -713,7 +736,7 @@ fn renders_the_courses_tables_when_the_list_is_scrolled() {
     let courses = fixture_courses();
     let db = temp_db("courses-scrolled");
     seed(&courses, &db);
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -750,7 +773,7 @@ fn renders_the_courses_tables_when_the_list_is_scrolled() {
 fn editing_a_field_dismisses_the_banner_without_losing_focus() {
     let courses = fixture_courses();
     let db = temp_db("banner");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -817,7 +840,7 @@ fn editing_a_field_dismisses_the_banner_without_losing_focus() {
 fn renders_the_export_banner_with_a_code_span() {
     let courses = fixture_courses();
     let db = temp_db("banner-code");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -906,6 +929,7 @@ fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
     .unwrap();
 
     let mut app = LearnApp::new(fixture_courses(), db.clone(), live_courses_dir.clone());
+    app.test_clock = Some(pinned_clock());
     assert_eq!(app.courses.len(), 2);
     // The live database carries the seeded progress.
     assert!(
@@ -945,7 +969,7 @@ fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
 #[test]
 fn renders_with_no_courses() {
     let db = temp_db("empty");
-    let app = LearnApp::new(Vec::new(), db.clone(), temp_courses_dir());
+    let app = app(Vec::new(), db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -977,7 +1001,7 @@ fn settings_rows_wrap_on_narrow_windows() {
     let courses = fixture_courses();
     let db = temp_db("narrow");
     seed(&courses, &db);
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -999,7 +1023,7 @@ fn renders_the_add_remove_dialogs() {
     let courses = fixture_courses();
     let db = temp_db("dialogs");
     seed(&courses, &db);
-    let app = LearnApp::new(courses.clone(), db.clone(), temp_courses_dir());
+    let app = app(courses.clone(), db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1060,7 +1084,7 @@ fn renders_the_picker_lessons_only_meta() {
     )
     .expect("fixture course");
     let db = temp_db("picker-theory");
-    let app = LearnApp::new(vec![english, theory], db.clone(), temp_courses_dir());
+    let app = app(vec![english, theory], db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1100,7 +1124,7 @@ fn renders_the_picker_lessons_only_meta() {
 fn renders_the_courses_lessons_section_and_read_jump() {
     let courses = fixture_courses();
     let db = temp_db("lessons");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1159,7 +1183,7 @@ fn renders_the_read_tab() {
     .expect("short course");
     courses.push(short);
     let db = temp_db("read");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1282,7 +1306,7 @@ fn renders_the_read_tab_with_a_structured_lesson() {
     )
     .expect("fixture course");
     let db = temp_db("read-theory");
-    let app = LearnApp::new(vec![theory], db.clone(), temp_courses_dir());
+    let app = app(vec![theory], db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1318,7 +1342,7 @@ fn renders_the_read_tab_with_a_structured_lesson() {
 fn renders_the_read_tab_collapse_controls() {
     let courses = fixture_courses();
     let db = temp_db("read-collapse");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1373,7 +1397,7 @@ fn renders_the_read_tab_collapse_controls() {
 fn renders_hover_and_press_feedback() {
     let courses = fixture_courses();
     let db = temp_db("hover");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1425,7 +1449,7 @@ fn unmarking_a_short_lesson_sticks() {
     )
     .expect("short course");
     let db = temp_db("short-unmark");
-    let app = LearnApp::new(vec![short], db.clone(), temp_courses_dir());
+    let app = app(vec![short], db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1495,7 +1519,7 @@ fn unmarking_a_short_lesson_sticks() {
 fn marks_unread_from_the_row_toggle() {
     let courses = fixture_courses();
     let db = temp_db("row-unread");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1539,7 +1563,7 @@ fn marks_unread_from_the_row_toggle() {
 fn renders_the_locked_status_for_unread_lesson_gates() {
     let courses = fixture_courses(); // math + english
     let db = temp_db("locked");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1591,7 +1615,7 @@ fn renders_the_lessons_only_card_without_an_exercise_button() {
     )
     .expect("fixture course");
     let db = temp_db("lessons-only-card");
-    let app = LearnApp::new(vec![theory, english], db.clone(), temp_courses_dir());
+    let app = app(vec![theory, english], db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1630,7 +1654,7 @@ fn renders_the_lessons_only_card_without_an_exercise_button() {
 fn renders_the_read_tab_toolbar_on_a_narrow_window() {
     let courses = fixture_courses();
     let db = temp_db("read-narrow");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)
@@ -1660,7 +1684,7 @@ fn renders_the_read_tab_toolbar_on_a_narrow_window() {
 fn renders_the_reader_header_without_overlapping_the_actions() {
     let courses = fixture_courses();
     let db = temp_db("read-header");
-    let app = LearnApp::new(courses, db.clone(), temp_courses_dir());
+    let app = app(courses, db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
         .wgpu()
         .with_accessibility_check(false)

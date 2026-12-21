@@ -237,7 +237,7 @@ impl LearnApp {
     /// one-shot content-hash cache — no per-frame table re-reads or
     /// re-hashing.
     pub(crate) fn load_browser(&mut self) -> anyhow::Result<BrowserData> {
-        let now = Utc::now();
+        let now = self.now_utc();
         let gathered = self.gathered()?;
         let mastery_streak = gathered.config.mastery_streak;
         let srs_all = &gathered.snapshot.srs;

@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 
-use chrono::Utc;
 use eframe::egui;
 use egui::{Color32, RichText, vec2};
 
@@ -69,7 +68,7 @@ impl LearnApp {
     /// today, sized by the caller from the available width (see
     /// [`charts::heatmap_weeks`]).
     pub(crate) fn load_progress(&mut self, heat_days: usize) -> anyhow::Result<ProgressData> {
-        let now = Utc::now();
+        let now = self.now_utc();
         let gathered = self.gathered()?;
         let attempts = &gathered.attempts;
         let srs = &gathered.snapshot.srs;
@@ -130,7 +129,7 @@ impl LearnApp {
         // Bucket by the machine's *local* calendar day — attempt timestamps
         // are stored UTC, but "today" (heatmap, streaks, forecast) is the
         // user's day, not UTC's.
-        let offset = *chrono::Local::now().offset();
+        let offset = self.local_offset();
 
         Ok(ProgressData {
             cards,

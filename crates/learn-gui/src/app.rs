@@ -320,6 +320,13 @@ pub struct LearnApp {
     /// use it so the presentation shuffles (order/match/choice display)
     /// are reproducible across runs.
     pub(crate) session_seed: Option<u64>,
+    /// Pins the wall clock the date-dependent screens render against —
+    /// render tests use it, same idea as [`session_seed`](Self::session_seed):
+    /// Progress/Courses bucket attempts by *local* calendar day and count
+    /// due rows against `now`, so an unpinned clock makes every committed
+    /// PNG baseline match only on the day it was captured. The tuple is
+    /// `(instant, local-day offset)`; `None` = the real clock.
+    pub(crate) test_clock: Option<(chrono::DateTime<chrono::Utc>, chrono::FixedOffset)>,
     pub(crate) attempts: usize,
     pub(crate) correct: usize,
 
@@ -449,6 +456,7 @@ impl LearnApp {
             engine: None,
             phase: Phase::Picking,
             session_seed: None,
+            test_clock: None,
             attempts: 0,
             correct: 0,
             session_started: None,
@@ -708,13 +716,30 @@ impl LearnApp {
         ui.add_space(8.0);
     }
 
+    /// The instant the date-dependent screens (Progress, Courses, the
+    /// cached [`gather`] snapshot) render against: the pinned
+    /// [`test_clock`](Self::test_clock) when set, the real clock
+    /// otherwise.
+    pub(crate) fn now_utc(&self) -> chrono::DateTime<chrono::Utc> {
+        self.test_clock
+            .map_or_else(chrono::Utc::now, |(now, _)| now)
+    }
+
+    /// The local-day offset the analytics bucket attempts by: the pinned
+    /// offset when [`test_clock`](Self::test_clock) is set, else the
+    /// machine's current one.
+    pub(crate) fn local_offset(&self) -> chrono::FixedOffset {
+        self.test_clock
+            .map_or_else(|| *chrono::Local::now().offset(), |(_, off)| off)
+    }
+
     /// The cached [`gather`] snapshot shared by the non-study screens —
     /// rebuilt only when [`invalidate_gathered`] flagged it stale (any
     /// write to attempts/sessions/srs/prefs). `Rc`-cloned so callers can
     /// hold it while reading other `self` fields.
     pub(crate) fn gathered(&mut self) -> anyhow::Result<Rc<Gathered>> {
         if self.gathered.is_none() || self.gathered_dirty {
-            let now = chrono::Utc::now();
+            let now = self.now_utc();
             let courses = self.courses.clone();
             let g = self.with_conn(move |conn| Ok(gather(conn, &courses, now)?))?;
             self.gathered = Some(Rc::new(g));
@@ -894,6 +919,7 @@ impl LearnApp {
         if let Some(seed) = self.session_seed {
             engine = engine.with_seed(seed);
         }
+        self.pin_engine_clock(&mut engine);
         engine
             .apply_stored_config()
             .context("loading stored FSRS settings")?;
@@ -904,6 +930,16 @@ impl LearnApp {
         self.banner = None; // a fresh session starts banner-free
         self.invalidate_gathered(); // a new sessions row exists
         Ok(())
+    }
+
+    /// Pin a freshly created engine's clock to [`test_clock`](Self::test_clock)
+    /// when set (render tests): `begin_session` stamps `started_at` from
+    /// the engine's clock, so an unpinned clock leaks wall-clock time into
+    /// the History screen's snapshots.
+    fn pin_engine_clock(&self, engine: &mut Engine) {
+        if let Some((now, _)) = self.test_clock {
+            engine.set_now(now);
+        }
     }
 
     /// Zero every per-session counter (attempts and the completion-page
@@ -1133,6 +1169,7 @@ impl LearnApp {
         if let Some(seed) = self.session_seed {
             engine = engine.with_seed(seed);
         }
+        self.pin_engine_clock(&mut engine);
         engine
             .apply_stored_config()
             .context("loading stored FSRS settings")?;
