@@ -9,10 +9,12 @@ chrono = { version = "0.4.46", features = ["serde"] }
 fsrs = "7.0.0"
 clap = { version = "4.6.10", features = ["derive"] }
 # Glow (OpenGL 3.3) instead of eframe's default wgpu backend: drops
-# naga/wgpu-core/ash from the binary (~4 MB) at the cost of a Vulkan-only
+# naga/wgpu-core/ash from the binary (~4 MB) at the cost of a GL-only
 # rendering path. A11y (accesskit) and web_screen_reader are likewise off
 # for size. egui_kittest keeps the wgpu backend for render tests (dev-dep).
-eframe = { version = "0.38", default-features = false, features = ["clipboard", "default_fonts", "links", "system_fonts", "wayland", "glow"] }
+# Both Linux display backends stay on: `wayland` and `x11` are separate
+# eframe features, and dropping `x11` would break X11-only sessions.
+eframe = { version = "0.38", default-features = false, features = ["clipboard", "default_fonts", "links", "system_fonts", "wayland", "x11", "glow"] }
 egui-phosphor = "0.15.0"
 egui_commonmark = "0.27"
 egui_kittest = { version = "0.38.1", features = ["eframe", "wgpu", "snapshot"] }
