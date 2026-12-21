@@ -1,0 +1,53 @@
+name: CI
+
+# Definition of done (docs/CONVENTIONS.md): tests + clippy green on every
+# OS, headless build included. The render-test PNG baselines are compared
+# against the committed snapshots, so this also guards the visuals.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
+
+      # Formatting gate (the workspace is rustfmt-clean as of the
+      # one-time reformat; new drift fails here).
+      - name: cargo fmt
+        run: cargo fmt --check
+
+      # Headless build (no GUI stack) — CI and servers run this shape.
+      - name: cargo build (headless)
+        run: cargo build --no-default-features --locked
+
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+      # Clippy over every target, both feature configurations.
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: cargo clippy (headless)
+        run: cargo clippy --workspace --all-targets --no-default-features --locked -- -D warnings
