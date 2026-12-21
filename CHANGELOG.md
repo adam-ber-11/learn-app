@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.1] — 2026-12-21
 
 ### Added
 
@@ -13,7 +13,8 @@ All notable changes to this project are documented here. The format follows
   matrix); data lives in `%APPDATA%\learn_app\data`.
 - **CI pipeline** (`.github/workflows/ci.yml`) — `cargo fmt --check`, the
   headless build, `cargo test --workspace` and both clippy configurations
-  (`-D warnings`) on every push/PR.
+  (`-D warnings`) on every push/PR; the ubuntu leg installs mesa so the
+  render tests get a software Vulkan adapter (the runner has no GPU).
 - **Release pipeline** (`.github/workflows/release.yml`) — tag `v*` (or
   `workflow_dispatch`) builds `learn` for Linux, Windows and macOS, packages
   each with the desktop-integration files, and publishes the archives +
@@ -40,7 +41,9 @@ All notable changes to this project are documented here. The format follows
 - **X11 sessions** — the size-trimmed eframe feature list kept only
   `wayland`; `x11` is back (X11-only desktops had lost the GUI).
 - Test cleanup no longer races SQLite's open files on Windows (connections
-  are dropped before temp-dir removal).
+  are dropped before temp-dir removal — two sweeps: the engine/connection
+  holders and, in a second pass, the backup round-trip's destination
+  connection).
 
 ## [0.1.0] — first release
 

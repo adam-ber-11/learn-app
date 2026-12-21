@@ -3,10 +3,12 @@
 Implementation state and planned direction. Status legend:
 ✅ done · 🚧 in progress · ⏳ planned · 💭 backlog (open questions).
 
-Last updated: 2026-12-20 (pre-publish review pass — CLI parity commands
-`backup`/`import`/`settings`, orphan-row pruning unified, WAL + busy
-timeout, local-day analytics bucketing, repo/doc hygiene. Previously: M9
-lessons; the fast cycle; M7 swapped the scheduler to FSRS).
+Last updated: 2026-12-21 (v0.1.1 — Windows support with per-OS render
+baselines, the CI / release / snapshots pipelines, rustfmt gate. Previously:
+the pre-publish review pass — CLI parity commands `backup`/`import`/
+`settings`, orphan-row pruning unified, WAL + busy timeout, local-day
+analytics bucketing, repo/doc hygiene; M9 lessons; the fast cycle; M7
+swapped the scheduler to FSRS).
 
 ---
 

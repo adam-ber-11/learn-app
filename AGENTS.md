@@ -10,10 +10,11 @@ are the CLI for scripting/CI.
 
 ## Current status
 
-**Pre-publish (v0.1.0).** Workspace split + GUI-first entry + FSRS
+**v0.1.1.** Workspace split + GUI-first entry + FSRS
 scheduler + M9 lessons + the pre-publish review pass (CLI parity commands,
 shared orphan pruning, WAL + busy timeout, local-day analytics, repo/doc
-hygiene — details in `ROADMAP.md`). Three crates:
+hygiene) + Windows support (per-OS render baselines) and the CI / release /
+snapshots pipelines — details in `ROADMAP.md`. Three crates:
 
 - **`crates/learn-core`** — the UI-agnostic core: course model, TOML
   loader/validation, graders for all 9 kinds, FSRS engine, SQLite storage
