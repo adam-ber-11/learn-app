@@ -100,6 +100,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # `gh release create` shells out to git for the repo context — the
+      # job needs a checkout, not just the downloaded artifacts.
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           path: dist
