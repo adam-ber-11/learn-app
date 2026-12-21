@@ -78,7 +78,7 @@ cargo run -- export                  # writes <app data dir>/snapshot.json
 cargo run -- backup --out b.zip     # full backup (default: timestamped zip)
 cargo run -- import b.zip           # restore (or merge a .json snapshot)
 cargo run -- settings                # list prefs; `settings set KEY VALUE`
-cargo build --no-default-features  # headless build (no egui/wgpu)
+cargo build --no-default-features  # headless build (no GUI stack)
 LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline render PNGs
 ```
 

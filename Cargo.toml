@@ -8,7 +8,11 @@ directories = "6.0.0"
 chrono = { version = "0.4.46", features = ["serde"] }
 fsrs = "7.0.0"
 clap = { version = "4.6.10", features = ["derive"] }
-eframe = "0.38"
+# Glow (OpenGL 3.3) instead of eframe's default wgpu backend: drops
+# naga/wgpu-core/ash from the binary (~4 MB) at the cost of a Vulkan-only
+# rendering path. A11y (accesskit) and web_screen_reader are likewise off
+# for size. egui_kittest keeps the wgpu backend for render tests (dev-dep).
+eframe = { version = "0.38", default-features = false, features = ["clipboard", "default_fonts", "links", "system_fonts", "wayland", "glow"] }
 egui-phosphor = "0.15.0"
 egui_commonmark = "0.27"
 egui_kittest = { version = "0.38.1", features = ["eframe", "wgpu", "snapshot"] }
@@ -52,7 +56,7 @@ path = "src/main.rs"
 default = ["gui"]
 # The GUI is the primary interface: bare `learn` launches it. Headless
 # builds (CI, servers) pass `--no-default-features` and skip the
-# egui/wgpu stack entirely.
+# egui/glow stack entirely.
 gui = ["dep:learn-gui"]
 
 [dependencies]
@@ -68,3 +72,14 @@ learn-gui = { workspace = true, optional = true }
 
 [dev-dependencies]
 uuid.workspace = true
+
+[profile.release]
+# Size-oriented release profile (43 MB → 19 MB vs stock): thin LTO recovers
+# most of fat LTO's win at ~half the link time (fat+cgu1: 18 MB / 11 min,
+# thin+cgu1: 19 MB / 6 min — measured). panic=abort drops unwind tables;
+# strip="symbols" keeps backtrace-able names out of the shipped binary
+# (full `strip` saves <1 MB more, not worth losing symbolized backtraces).
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

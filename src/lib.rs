@@ -27,7 +27,10 @@ pub fn launch_gui(paths: learn_core::config::Config) -> anyhow::Result<()> {
     } else {
         Vec::new()
     };
-    learn_gui::run(courses, paths.db, paths.courses_dir).context("running the GUI")?;
+    learn_gui::run(courses, paths.db, paths.courses_dir)
+        // anyhow's context needs Send errors; the glow backend's
+        // Error::NoGlutinConfigs holds a Box<dyn Error>, so map manually.
+        .map_err(|e| anyhow::anyhow!("running the GUI: {e}"))?;
     Ok(())
 }
 

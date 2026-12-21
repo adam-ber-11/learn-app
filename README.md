@@ -49,7 +49,7 @@ learn settings                        # list the persisted preferences (FSRS kno
 learn settings set daily_new 10       # change one
 ```
 
-Headless builds (no egui/wgpu): `cargo build --no-default-features`.
+Headless builds (no GUI stack): `cargo build --no-default-features`.
 
 ### Writing courses with an LLM
 

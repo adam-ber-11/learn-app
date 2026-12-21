@@ -752,7 +752,7 @@ impl LearnApp {
 
     /// The app icon (packaging/learn.png) as the header mark: uploaded
     /// once on first use, reused from the cache afterwards. Box-filtered
-    /// down on the CPU first (see [`crate::header_icon_rgba`]) — the wgpu
+    /// down on the CPU first (see [`crate::header_icon_rgba`]) — the GPU
     /// back end has no texture mipmaps, and minifying the 512px master
     /// straight to ~26pt aliases into speckle.
     fn header_icon(&mut self, ctx: &egui::Context) -> Option<&egui::TextureHandle> {

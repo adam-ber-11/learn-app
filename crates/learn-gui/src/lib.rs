@@ -65,7 +65,7 @@ fn window_icon() -> Option<eframe::egui::IconData> {
 
 /// Pre-filtered twin of [`icon_rgba`] for the small in-app header mark.
 ///
-/// The wgpu back end uploads textures without mipmaps, so minifying the
+/// The GPU back end uploads textures without mipmaps, so minifying the
 /// 512×512 master to the ~26pt header size on the GPU alone aliases into
 /// jagged speckle. Box-averaging the pixels down on the CPU once (at
 /// startup, cached) keeps the mark crisp: 64px is ≥ 1:1 against the
@@ -142,7 +142,7 @@ pub fn run(courses: Vec<Course>, db_path: PathBuf, courses_dir: PathBuf) -> efra
 mod tests {
     use super::*;
 
-    /// The header mark must be the pre-filtered small raster (the wgpu
+    /// The header mark must be the pre-filtered small raster (the GPU
     /// back end has no texture mipmaps): right size, full RGBA buffer —
     /// and the box average must preserve the master's mean colour per
     /// channel (rounding only).
