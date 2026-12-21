@@ -80,6 +80,10 @@ cargo run -- import b.zip           # restore (or merge a .json snapshot)
 cargo run -- settings                # list prefs; `settings set KEY VALUE`
 cargo build --no-default-features  # headless build (no GUI stack)
 LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline render PNGs
+                                                    # (per OS: Windows keeps
+                                                    # `<name>-windows.png`;
+                                                    # the Snapshots workflow
+                                                    # commits regenerated sets)
 ```
 
 ## Non-negotiables

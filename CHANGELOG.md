@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows
   `workflow_dispatch`) builds `learn` for Linux, Windows and macOS, packages
   each with the desktop-integration files, and publishes the archives +
   `SHA256SUMS` as a GitHub Release. crates.io publishing stays manual.
+- **`Snapshots` workflow** (`.github/workflows/snapshots.yml`) — dispatch-run
+  regeneration of the render-test PNG baselines on both OSes, committed back
+  to the branch.
 
 ### Changed
 
@@ -27,6 +30,10 @@ All notable changes to this project are documented here. The format follows
   Progress/Courses/History snapshots no longer drift with the capture day or
   the machine's timezone; baselines rebaselined once against the pinned
   clock.
+- **Snapshot baselines are per OS** — Windows compares against
+  `<name>-windows.png` (its wgpu/D3D12-WARP rasterization differs beyond the
+  pixel tolerance from the Vulkan-captured set); a missing set self-baselines
+  on first run.
 
 ### Fixed
 

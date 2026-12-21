@@ -506,7 +506,13 @@ no migrations owed:
   against the pinned clock.
 - **CI** (`.github/workflows/ci.yml`): push/PR → Linux + Windows matrix
   running `cargo fmt --check`, the headless build, `cargo test --workspace`
-  and both clippy configurations (`-D warnings`), with `rust-cache`.
+  and both clippy configurations (`-D warnings`), with `rust-cache`; the
+  ubuntu leg installs mesa so the render tests get a software Vulkan
+  adapter (the runner has no GPU and no Vulkan ICD).
+- **Per-OS snapshot baselines**: the wgpu rasterizers differ beyond the
+  0.5% pixel tolerance (Vulkan/llvmpipe vs D3D12/WARP), so Windows compares
+  against `<name>-windows.png` and the `Snapshots` workflow (dispatch)
+  regenerates + commits both sets.
 - **Release** (`.github/workflows/release.yml`): tag `v*` (or
   `workflow_dispatch`) → per-OS archives (linux/windows/macos, desktop files
   on Linux) + `SHA256SUMS`, published via `gh release create`; a guard step
