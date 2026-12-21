@@ -13,8 +13,10 @@ are the CLI for scripting/CI.
 **v0.1.1.** Workspace split + GUI-first entry + FSRS
 scheduler + M9 lessons + the pre-publish review pass (CLI parity commands,
 shared orphan pruning, WAL + busy timeout, local-day analytics, repo/doc
-hygiene) + Windows support (per-OS render baselines) and the CI / release /
-snapshots pipelines — details in `ROADMAP.md`. Three crates:
+hygiene) + Windows support and the CI / release pipelines (the per-OS
+render baselines and the Snapshots workflow were reworked post-0.1.1:
+Linux-only baselines, DECISIONS "Snapshot baselines") — details in
+`ROADMAP.md`. Three crates:
 
 - **`crates/learn-core`** — the UI-agnostic core: course model, TOML
   loader/validation, graders for all 9 kinds, FSRS engine, SQLite storage
@@ -81,11 +83,12 @@ cargo run -- backup --out b.zip     # full backup (default: timestamped zip)
 cargo run -- import b.zip           # restore (or merge a .json snapshot)
 cargo run -- settings                # list prefs; `settings set KEY VALUE`
 cargo build --no-default-features  # headless build (no GUI stack)
-LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline render PNGs
-                                                    # (per OS: Windows keeps
-                                                    # `<name>-windows.png`;
-                                                    # the Snapshots workflow
-                                                    # commits regenerated sets)
+cargo test -p learn-gui                            # compare render frames against
+                                                    # the committed Linux baselines
+LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline them after an intended
+                                                    # UI change (Linux only — commit
+                                                    # the set with the change; CI
+                                                    # runs `LEARN_SNAPSHOTS=skip`)
 ```
 
 ## Non-negotiables
@@ -107,9 +110,12 @@ LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline render PNGs
   `--no-default-features`), the fixture courses validate.
 - **CI gates the repo:** `.github/workflows/ci.yml` runs `cargo fmt
   --check`, the headless build, the workspace tests and clippy (both
-  feature configs, `-D warnings`) on Linux **and** Windows;
-  `.github/workflows/release.yml` packages tag `v*` into per-OS archives +
-  `SHA256SUMS` and publishes them. Keep both workflows green.
+  feature configs, `-D warnings`) on Linux **and** Windows (render tests as
+  smoke — `LEARN_SNAPSHOTS=skip`; the PNG-baseline comparison is
+  author-local, DECISIONS "Snapshot baselines");
+  `.github/workflows/release.yml` runs the test gate, then packages tag
+  `v*` into per-OS archives + `SHA256SUMS` and publishes them. Keep both
+  workflows green.
 - Dependencies have a 5-day cooldown (`.cargo/config.toml`, Cargo ≥ 1.100):
   resolutions skip versions published in the last 5 days (supply-chain
   buffer; `Cargo.lock` entries are exempt). For an urgent fix to a too-new

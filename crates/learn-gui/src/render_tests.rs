@@ -1,8 +1,11 @@
 //! Headless render tests (M6b/M6c): drive the real [`LearnApp`] through
-//! every screen with `egui_kittest` (wgpu backend) and compare the frames
-//! against the committed PNG baselines under `tests/snapshots/`. These catch
-//! layout/render regressions (not just panics) without a display; rerun
-//! with `LEARN_SNAPSHOTS=overwrite` to rebaseline after an intended change.
+//! every screen with `egui_kittest` (wgpu backend). The committed PNG
+//! baselines under `tests/snapshots/` are the **Linux** rendering: on
+//! Linux the frames are compared against them (a layout/render regression
+//! fails, not just panics), on other OSes the tests still render, so the
+//! module doubles as a GUI smoke test. `LEARN_SNAPSHOTS=overwrite`
+//! rebaselines (Linux only) after an intended change; CI and the release
+//! gate run `LEARN_SNAPSHOTS=skip` (smoke only — see [`snapshot`]).
 
 use std::path::Path;
 
@@ -166,23 +169,27 @@ fn seed(courses: &[Course], db: &Path) {
     }
 }
 
-/// Render one frame of `harness` and compare it against the committed
-/// baseline under `tests/snapshots/`:
+/// Render one frame of `harness` through wgpu. The `LEARN_SNAPSHOTS` env
+/// var picks the mode:
 ///
-/// - missing baseline or `LEARN_SNAPSHOTS=overwrite` ⇒ (re)write it;
-/// - otherwise the frame must match within a small pixel tolerance
-///   (identical size, ≤ 0.5% differing pixels) — a real layout regression
-///   fails the test instead of silently rewriting history.
+/// - unset ⇒ **compare**: the frame must match the committed baseline
+///   under `tests/snapshots/` within a small pixel tolerance (identical
+///   size, ≤ 0.5% differing pixels) — a real layout regression fails the
+///   test instead of silently rewriting history. A *missing* baseline
+///   self-baselines (bootstraps a new snapshot).
+/// - `overwrite` ⇒ **rebaseline**: rewrite the baseline after an intended
+///   change.
+/// - `skip` ⇒ **smoke**: render + size-assert only, no comparison.
 ///
-/// Baselines are **per OS**: the wgpu rasterizers differ enough across
-/// backends (Vulkan/llvmpipe vs D3D12/WARP) that one PNG set cannot serve
-/// both — Windows compares against `<name>-windows.png`, every other OS
-/// against the unsuffixed file. A missing set self-baselines on the first
-/// run; the `Snapshots` workflow (`.github/workflows/snapshots.yml`)
-/// regenerates both sets and commits them.
+/// Comparison and rebaselining happen **on Linux only** — the committed
+/// set is its rendering, and the wgpu rasterizers differ beyond the pixel
+/// tolerance across backends (Vulkan/llvmpipe vs D3D12/WARP), so one set
+/// cannot serve two OSes; on other OSes (and under `skip`, which is what
+/// CI and the release gate set) the test just renders, catching panics
+/// and layout crashes. The pixel comparison is therefore an **author-local
+/// act**: rebaseline with `LEARN_SNAPSHOTS=overwrite cargo test
+/// -p learn-gui` and commit the set together with the UI change.
 fn snapshot(harness: &mut Harness<LearnApp>, name: &str) {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
-    std::fs::create_dir_all(&dir).expect("snapshots dir");
     harness.step();
     // egui snapshots the style at pass start, so a theme flip applied
     // mid-pass only shows on the *next* pass — step once more so the
@@ -194,10 +201,24 @@ fn snapshot(harness: &mut Harness<LearnApp>, name: &str) {
         "{name}: rendered too small"
     );
 
-    let os_suffix = if cfg!(windows) { "-windows" } else { "" };
-    let path = dir.join(format!("{name}{os_suffix}.png"));
-    let overwrite = std::env::var("LEARN_SNAPSHOTS").is_ok_and(|v| v == "overwrite");
-    if overwrite || !path.exists() {
+    let mode = std::env::var("LEARN_SNAPSHOTS").unwrap_or_default();
+    let linux = cfg!(target_os = "linux");
+    if mode == "skip" || !linux {
+        // Smoke mode (CI / release gate) or a non-Linux OS: the baselines
+        // are the Linux rendering, so nothing else compares or writes.
+        if mode == "overwrite" && !linux {
+            eprintln!(
+                "{name}: LEARN_SNAPSHOTS=overwrite ignored off Linux — \
+                 the committed baselines are the Linux rendering"
+            );
+        }
+        return;
+    }
+
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
+    std::fs::create_dir_all(&dir).expect("snapshots dir");
+    let path = dir.join(format!("{name}.png"));
+    if mode == "overwrite" || !path.exists() {
         img.save(&path).expect("save snapshot");
         return;
     }

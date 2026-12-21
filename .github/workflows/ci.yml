@@ -1,8 +1,10 @@
 name: CI
 
 # Definition of done (docs/CONVENTIONS.md): tests + clippy green on every
-# OS, headless build included. The render-test PNG baselines are compared
-# against the committed snapshots, so this also guards the visuals.
+# OS, headless build included. The render tests run here as smoke only
+# (`LEARN_SNAPSHOTS=skip`) — the PNG-baseline comparison is an author-local
+# act on Linux (DECISIONS "Snapshot baselines"), so an intended UI change
+# never fails the pipeline.
 on:
   push:
     branches: [main]
@@ -10,6 +12,10 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Render-only smoke: the committed baselines are the Linux rendering and
+  # are rebaselined locally with the UI change — CI must not compare (or
+  # rebaseline) them.
+  LEARN_SNAPSHOTS: skip
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

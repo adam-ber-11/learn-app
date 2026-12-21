@@ -19,6 +19,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Render baselines are Linux-only; image comparison left the pipelines** —
+  the 56 `<name>-windows.png` baselines and the `Snapshots` workflow are
+  gone (the Windows set had drifted since its one CI regeneration).
+  `LEARN_SNAPSHOTS` is now the single switch: unset **compares** against
+  the committed Linux baselines, `overwrite` **rebaselines** them (Linux
+  only — a WARP frame must not clobber the Linux rendering), `skip`
+  renders smoke-only. CI runs the render tests with `LEARN_SNAPSHOTS=skip`
+  (still the only GUI smoke on Windows), and the release pipeline gained a
+  `cargo test` gate (tag pushes don't trigger CI). An intended UI change
+  can no longer fail the first pipeline: rebaseline locally and commit the
+  set with the change.
 - **LaTeX sits on the text baseline** — the `MathImage` widget paints each
   formula so its baseline aligns with the surrounding text (the line grows
   to fit descenders, TeX style) instead of top-aligning the tight-cropped

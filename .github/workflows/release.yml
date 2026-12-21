@@ -1,9 +1,10 @@
 name: Release
 
-# Tag push (`v*`) builds the three platform archives and publishes them as
-# a GitHub Release with a SHA256SUMS file. `workflow_dispatch` re-runs the
-# same pipeline for an existing tag (optionally a new one) without
-# re-tagging. Crates.io publishing stays manual (`cargo publish`).
+# Tag push (`v*`) runs the test gate, builds the three platform archives
+# and publishes them as a GitHub Release with a SHA256SUMS file.
+# `workflow_dispatch` re-runs the same pipeline for an existing tag
+# (optionally a new one) without re-tagging. Crates.io publishing stays
+# manual (`cargo publish`).
 on:
   push:
     tags: ["v*"]
@@ -16,11 +17,40 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Render-only smoke for the test gate: the PNG-baseline comparison is an
+  # author-local act on Linux (DECISIONS "Snapshot baselines").
+  LEARN_SNAPSHOTS: skip
   # Tag the pipeline releases as: the dispatch input when set, else the
   # pushed ref (a tag for `push`, the branch name otherwise).
   TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.tag || github.ref_name }}
 
 jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-test
+
+      # The render tests (smoke) render through wgpu and error out when
+      # *no* adapter exists; the ubuntu runner has no GPU and ships no
+      # Vulkan ICD, so software Vulkan (lavapipe) comes from mesa.
+      - name: install software Vulkan (render tests)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+
+      # The gate: a tag must never ship code that was never tested —
+      # tag pushes don't trigger ci.yml, so this runs here instead.
+      - name: cargo test
+        run: cargo test --workspace --locked
+
   build:
     name: build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -94,7 +124,7 @@ jobs:
 
   release:
     name: release
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

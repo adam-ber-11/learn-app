@@ -35,6 +35,11 @@ How the codebase is built and what "done" means.
    changed.
 5. CI green (`.github/workflows/ci.yml`): `cargo fmt --check`, the headless
    build, the workspace tests and both clippy configurations on Linux **and**
-   Windows. Date-dependent screens read `LearnApp::now_utc()` /
-   `local_offset()` (not `Utc::now()` / `Local::now()`) so the render-test
-   baselines stay pinned (DECISIONS "Render-test clock").
+   Windows (the render tests run with `LEARN_SNAPSHOTS=skip` — smoke only).
+   The PNG-baseline comparison is the local visual gate: `cargo test
+   -p learn-gui` compares against the committed Linux baselines,
+   `LEARN_SNAPSHOTS=overwrite` rebaselines them after an intended UI change
+   (DECISIONS "Snapshot baselines"). Date-dependent screens read
+   `LearnApp::now_utc()` / `local_offset()` (not `Utc::now()` /
+   `Local::now()`) so the render-test baselines stay pinned (DECISIONS
+   "Render-test clock").
