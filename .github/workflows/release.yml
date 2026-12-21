@@ -1,0 +1,126 @@
+name: Release
+
+# Tag push (`v*`) builds the three platform archives and publishes them as
+# a GitHub Release with a SHA256SUMS file. `workflow_dispatch` re-runs the
+# same pipeline for an existing tag (optionally a new one) without
+# re-tagging. Crates.io publishing stays manual (`cargo publish`).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (empty = the pushed ref)"
+        required: false
+        type: string
+
+env:
+  CARGO_TERM_COLOR: always
+  # Tag the pipeline releases as: the dispatch input when set, else the
+  # pushed ref (a tag for `push`, the branch name otherwise).
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      # The release tag must name the crate version being shipped.
+      - name: guard (tag matches crate version)
+        shell: bash
+        run: |
+          ver=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "learn_app") | .version')
+          if [ "${TAG#v}" != "$ver" ]; then
+            echo "TAG \"$TAG\" does not match the crate version \"$ver\"" >&2
+            echo "(release tags look like v$ver — for workflow_dispatch pass it as the tag input)" >&2
+            exit 1
+          fi
+
+      - name: build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="learn-${TAG#v}-${{ matrix.target }}"
+          mkdir -p "stage/$name" dist
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            cp "target/${{ matrix.target }}/release/learn.exe" "stage/$name/"
+          else
+            cp "target/${{ matrix.target }}/release/learn" "stage/$name/"
+          fi
+          cp README.md LICENSE "stage/$name/"
+          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
+            # Desktop-integration files next to the binary.
+            mkdir -p "stage/$name/share"
+            cp packaging/learn.desktop packaging/learn.svg packaging/learn.png "stage/$name/share/"
+          fi
+          case "${{ matrix.archive }}" in
+            zip) (cd stage && 7z a -y "$name.zip" "$name" >/dev/null) ;;
+            *) (cd stage && tar czf "$name.tar.gz" "$name") ;;
+          esac
+          mv "stage/$name.${{ matrix.archive }}" dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: learn-${{ matrix.target }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+
+  release:
+    name: release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          find . -type f \( -name '*.tar.gz' -o -name '*.zip' \) -print0 \
+            | sort -z | xargs -0 sha256sum > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: create release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" \
+            dist/*/*.zip dist/*/*.tar.gz dist/SHA256SUMS \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --generate-notes
