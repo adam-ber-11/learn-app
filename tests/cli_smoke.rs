@@ -274,6 +274,8 @@ fn settings_set_list_unset_round_trip() {
     assert_eq!(prefs.get("daily_new").unwrap(), None);
     assert_eq!(prefs.get("theme").unwrap().as_deref(), Some("sakura"));
 
+    // Windows cannot delete files SQLite still holds open.
+    drop(conn);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -335,6 +337,10 @@ fn backup_and_import_round_trip() {
         .unwrap();
     assert_eq!(attempts_copy, 1);
 
+    // Windows cannot delete files SQLite still holds open.
+    drop(conn_copy);
+    drop(conn3);
+    drop(conn2);
     for d in [&dir, &dir2, &dir3] {
         std::fs::remove_dir_all(d).unwrap();
     }

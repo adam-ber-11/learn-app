@@ -399,6 +399,8 @@ mod tests {
             .unwrap();
         assert_eq!(idx, 1);
 
+        // Windows cannot delete files SQLite still holds open.
+        drop(conn);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -435,6 +437,9 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
             .unwrap();
         assert_eq!(seen, 1);
+        // Windows cannot delete files SQLite still holds open.
+        drop(a);
+        drop(b);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

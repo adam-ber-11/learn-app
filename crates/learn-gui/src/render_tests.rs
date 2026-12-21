@@ -960,6 +960,9 @@ fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
     assert!(stats.iter().all(|s| s.introduced == 0));
     assert!(app.content_hashes.contains_key("beta:b1"));
 
+    // Windows cannot delete files SQLite still holds open — the app's lazy
+    // connection included.
+    drop(app);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

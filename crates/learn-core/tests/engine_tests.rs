@@ -365,6 +365,9 @@ fn content_hash_change_resets_the_schedule_but_keeps_history() {
     // Attempt history kept (append-only log untouched by the reset).
     assert_eq!(e2.attempts().expect("attempts").len(), 1);
 
+    // The connection outlives the assertions: Windows cannot delete files
+    // SQLite still holds open, so drop it before the temp-dir cleanup.
+    drop(e2);
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
@@ -485,6 +488,9 @@ fn orphan_lesson_rows_are_pruned_at_construction() {
     let e2 = Engine::new(vec![edited], Some(&db)).expect("engine 2");
     assert!(e2.lesson_states().expect("states").is_empty());
 
+    // Windows cannot delete files SQLite still holds open (see the
+    // content-hash test) — drop the engine before the temp-dir cleanup.
+    drop(e2);
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
@@ -869,6 +875,8 @@ fn orphan_srs_rows_are_pruned_and_never_block_reviews() {
     // The attempt log survives (append-only — pruning touches schedules only).
     assert_eq!(e2.attempts().expect("attempts").len(), 1);
 
+    // Windows cannot delete files SQLite still holds open — drop first.
+    drop(e2);
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
 
@@ -931,5 +939,9 @@ fn second_begin_session_closes_the_first() {
         .expect("row");
     assert!(open.is_none());
 
+    // Windows cannot delete files SQLite still holds open — drop the extra
+    // connection and the engine before the temp-dir cleanup.
+    drop(conn);
+    drop(e);
     std::fs::remove_dir_all(&dir).expect("cleanup");
 }
