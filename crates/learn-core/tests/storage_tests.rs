@@ -887,6 +887,8 @@ fn database_copy_and_restore_round_trip() {
         "the destination's own rows are gone"
     );
 
+    // Windows cannot delete files SQLite still holds open.
+    drop(conn);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
