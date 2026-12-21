@@ -24,7 +24,7 @@ history and settings, in nine switchable themes. `validate`, `session`,
 | [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) | Code/repo conventions and per-milestone definition of done |
 | [`docs/HISTORY.md`](docs/HISTORY.md) | Milestone history (M1 → M6c) — what shipped when |
 | [`ROADMAP.md`](ROADMAP.md) | Implementation state, milestone status, backlog |
-| [`courses/`](courses/) | Fixture courses: `math.toml`, `english.toml`, `logic.toml`, `theory.toml` — together exercising every exercise kind |
+| [`courses/`](courses/) | Fixture courses: `math.toml`, `english.toml`, `logic.toml`, `theory.toml`, `latex.toml` — together exercising every exercise kind, the lessons-only edge case and a LaTeX rendering showcase |
 
 ## Usage
 

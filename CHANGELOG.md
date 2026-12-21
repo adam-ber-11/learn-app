@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`courses/latex.toml`** — a LaTeX rendering showcase fixture: one short
+  lesson packed with `$…$` / `$$…$$` examples (fractions, radicals,
+  matrices, `cases`, `aligned`, tags, accents, fonts). A render test
+  rasterizes every math span of the course through `latex-rust`, so the
+  showcase never falls back to verbatim text.
+
 ## [0.1.1] — 2026-12-21
 
 ### Added

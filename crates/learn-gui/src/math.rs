@@ -153,4 +153,82 @@ mod tests {
         let err = cache.texture(&ctx, r"\undefinedcommand{x}", true, egui::Color32::BLACK);
         assert!(err.is_err());
     }
+
+    /// Collect the `$…$` (inline) and `$$…$$` (display) math spans of one
+    /// text, in order, skipping `` `code` `` spans and `\$` escapes.
+    fn math_spans(text: &str) -> Vec<(String, bool)> {
+        let b = text.as_bytes();
+        let mut spans = Vec::new();
+        let mut i = 0;
+        while i < b.len() {
+            match b[i] {
+                b'`' => {
+                    // Inline code: skip to the closing backtick run.
+                    while i < b.len() && b[i] != b'`' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                b'\\' if b.get(i + 1) == Some(&b'$') => i += 2, // `\$`
+                b'$' => {
+                    let display = b.get(i + 1) == Some(&b'$');
+                    let open = if display { i + 2 } else { i + 1 };
+                    let close = if display {
+                        (open..b.len().saturating_sub(1))
+                            .find(|&j| b[j] == b'$' && b.get(j + 1) == Some(&b'$'))
+                    } else {
+                        (open..b.len()).find(|&j| b[j] == b'$')
+                    };
+                    let Some(close) = close else { break };
+                    spans.push((text[open..close].trim().to_string(), !display));
+                    i = close + if display { 2 } else { 1 };
+                }
+                _ => i += 1,
+            }
+        }
+        spans
+    }
+
+    /// The showcase course (`courses/latex.toml`) promises *rendered* math:
+    /// every `$…$` / `$$…$$` span must rasterize through the real pipeline
+    /// — a verbatim fallback in a LaTeX demo would be lying.
+    #[test]
+    fn showcase_course_renders_every_math_span() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/latex.toml");
+        let course = learn_core::loader::load_file(&path).expect("latex.toml loads");
+
+        // Every text field the UIs render through [`super::MathCache`].
+        let mut texts: Vec<&str> = Vec::new();
+        for lesson in &course.lessons {
+            texts.push(&lesson.body);
+        }
+        for ex in &course.exercises {
+            texts.extend(ex.prompt.iter().map(String::as_str));
+            texts.extend(ex.explanation.iter().map(String::as_str));
+            texts.extend(ex.hints.iter().map(String::as_str));
+            if let learn_core::model::ExerciseKind::Flashcard { front, back } = &ex.kind {
+                texts.push(front);
+                texts.push(back);
+            }
+        }
+
+        let spans: Vec<(String, bool)> = texts.iter().flat_map(|t| math_spans(t)).collect();
+        assert!(
+            spans.len() >= 40,
+            "the showcase carries lots of math, got {}",
+            spans.len()
+        );
+
+        let ctx = egui::Context::default();
+        let mut cache = MathCache::new();
+        assert!(cache.error().is_none(), "font loads: {:?}", cache.error());
+        for (expr, inline) in &spans {
+            let (handle, size) = cache
+                .texture(&ctx, expr, *inline, egui::Color32::BLACK)
+                .unwrap_or_else(|e| panic!("span `{expr}` must render: {e}"));
+            assert!(size.x > 0.0 && size.y > 0.0, "span `{expr}` sized");
+            assert!(handle.resolution_vec2().x > 0.0, "span `{expr}` rasterized");
+        }
+    }
 }

@@ -191,10 +191,12 @@ stable regardless of the order items appear in the file.
 ## 8. Worked example
 
 See [`../courses/`](../courses/) — `math.toml` (Elementary Math),
-`english.toml` (Simple English Vocabulary), `logic.toml` (Logic Basics) and
-`theory.toml` (a lessons-only sample): together one exercise of every kind,
-lessons gating exercises via prerequisites, and the lessons-only edge case —
-used as the loader/validate integration-test fixture.
+`english.toml` (Simple English Vocabulary), `logic.toml` (Logic Basics),
+`theory.toml` (a lessons-only sample) and `latex.toml` (a LaTeX rendering
+showcase: one lesson, heavy math): together one exercise of every kind,
+lessons gating exercises via prerequisites, the lessons-only edge case and
+a rendering-heavy lesson — used as the loader/validate integration-test
+fixture.
 
 ## 9. Future (format headroom, not v1)
 

@@ -1,0 +1,98 @@
+# LaTeX rendering showcase — one short lesson, heavy math. Every `$…$` /
+# `$$…$$` span below is rasterized by `latex-rust` (STIX Two Math) through
+# the same pipeline the prompts and explanations use. Note the doubled
+# backslashes: the file is TOML, so TOML owns the first backslash.
+
+[course]
+id = "latex"
+title = "LaTeX Math Showcase"
+version = 1
+tags = ["latex", "sample"]
+
+# ---------------------------------------------------------------- lesson
+
+[[lesson]]
+id = "latex-lesson-1"
+title = "The math renderer at a glance"
+tags = ["latex", "reference"]
+body = """
+A `$…$` span is set **inline**, inside the sentence; a `$$…$$` span becomes
+a centered **display equation**. Both are rasterized by the app's math
+engine — everything below is a working example of what it renders.
+
+## Structures
+
+| Structure | You write | You see |
+|---|---|---|
+| Fraction | `\\frac{a}{b}` | $\\frac{a}{b}$ |
+| Binomial coefficient | `\\binom{n}{k}` | $\\binom{n}{k}$ |
+| Square root | `\\sqrt{x}` | $\\sqrt{x}$ |
+| Cube root | `\\sqrt[3]{x}` | $\\sqrt[3]{8}$ |
+| Sub- and superscript | `x_i^2` | $x_i^2$ |
+| Limit | `\\lim_{x \\to 0}` | $\\lim_{x \\to 0} f(x)$ |
+| Sum with limits | `\\sum_{i=1}^{n}` | $\\sum_{i=1}^{n} i$ |
+| Integral | `\\int_a^b` | $\\int_a^b f(x)\\,dx$ |
+| Auto-sized delimiters | `\\left( \\frac{a}{b} \\right)` | $\\left( \\frac{a}{b} \\right)$ |
+
+## Display equations
+
+The quadratic formula — a fraction, a radical and $\\pm$ in one line:
+
+$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$
+
+Numbered equations carry a tag:
+
+$$a^2 + b^2 = c^2 \\tag{Pythagoras}$$
+
+The Gaussian integral, an absolute value as a `cases` definition, and a
+$2 \\times 2$ determinant:
+
+$$\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}$$
+
+$$|x| = \\begin{cases} x & \\text{if } x \\ge 0 \\\\ -x & \\text{if } x < 0 \\end{cases}$$
+
+$$\\det \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ad - bc$$
+
+Two of Maxwell's equations, aligned on the relation signs:
+
+$$\\begin{aligned} \\nabla \\cdot \\mathbf{E} &= \\frac{\\rho}{\\varepsilon_0} \\\\ \\nabla \\times \\mathbf{B} &= \\mu_0 \\mathbf{J} + \\mu_0 \\varepsilon_0 \\frac{\\partial \\mathbf{B}}{\\partial t} \\end{aligned}$$
+
+## Symbols, sets and fonts
+
+Greek letters — $\\alpha$, $\\beta$, $\\gamma$, $\\lambda$, $\\mu$, $\\pi$,
+$\\sigma$, $\\phi$, $\\omega$ — and uppercase $\\Gamma$, $\\Delta$, $\\Theta$,
+$\\Lambda$, $\\Pi$, $\\Sigma$, $\\Phi$, $\\Omega$, with variants like
+$\\varepsilon$ and $\\varphi$.
+
+Sets and logic: $x \\in A$, $A \\subseteq B$, $A \\cup B$, $A \\cap B$,
+$\\emptyset$, $\\forall x\\, P(x)$, $\\exists x\\, \\neg P(x)$,
+$p \\Rightarrow q$, $p \\iff \\neg p$.
+
+The number systems nest: $\\mathbb{N} \\subset \\mathbb{Z} \\subset
+\\mathbb{Q} \\subset \\mathbb{R} \\subset \\mathbb{C}$.
+
+Font styles: calligraphic $\\mathcal{L}$, fraktur $\\mathfrak{g}$, bold
+vectors $\\mathbf{v}$, roman differentials $\\mathrm{d}x$ — and literal
+braces inside math: $\\{1, 2\\} \\subset \\{1, 2, 3\\}$.
+
+Named operators render upright: $\\sin$, $\\cos$, $\\log$, $\\ln$, $\\exp$,
+$\\operatorname{tr}$:
+
+$$\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1$$
+
+## Accents and decoration
+
+$\\hat{x}$, $\\check{x}$, $\\vec{F}$, $\\tilde{n}$, $\\bar{x}$, $\\dot{x}$,
+$\\ddot{x}$, $\\overline{AB}$, $\\overrightarrow{AB}$, $\\widehat{xy}$,
+$\\underbrace{a + b + c}_{\\text{sum}}$, $\\cancel{x + y}$:
+
+$$\\boxed{\\int_0^1 x^2\\,dx = \\frac{1}{3}}$$
+
+## Writing math in a course file
+
+A course file is TOML, and TOML owns the backslash: every LaTeX command is
+stored with **doubled** backslashes — the fraction above is written
+`\\\\frac{a}{b}` in the file — and literal braces are escaped as `\\{` and
+`\\}`. Markdown works around the math: tables, lists, **bold**, *italics*
+and fenced code blocks all render too.
+"""

@@ -381,21 +381,28 @@ mod tests {
     }
 
     #[test]
-    fn fixture_courses_load_as_four_subjects() {
+    fn fixture_courses_load_as_five_subjects() {
         let courses = fixture_courses();
         let mut ids: Vec<&str> = courses.iter().map(|c| c.meta.id.as_str()).collect();
         ids.sort_unstable();
-        assert_eq!(ids, ["english", "logic", "math", "theory"]);
+        assert_eq!(ids, ["english", "latex", "logic", "math", "theory"]);
 
         let counts: Vec<(&str, usize)> = courses
             .iter()
             .map(|c| (c.meta.id.as_str(), c.exercises.len()))
             .collect();
         // The split keeps the old demo fixture's coverage: 6 + 7 + 7 = 20.
-        // `theory` is the lessons-only fixture: zero exercises.
+        // `theory` is the lessons-only fixture: zero exercises; `latex` is
+        // the rendering showcase (one lesson, no exercises).
         assert_eq!(
             counts,
-            vec![("english", 7), ("logic", 7), ("math", 6), ("theory", 0)]
+            vec![
+                ("english", 7),
+                ("latex", 0),
+                ("logic", 7),
+                ("math", 6),
+                ("theory", 0)
+            ]
         );
     }
 
@@ -642,7 +649,13 @@ mod tests {
     /// grading options, prerequisites and lessons included.
     #[test]
     fn dump_round_trips_every_fixture() {
-        for name in ["math.toml", "english.toml", "logic.toml", "theory.toml"] {
+        for name in [
+            "math.toml",
+            "english.toml",
+            "latex.toml",
+            "logic.toml",
+            "theory.toml",
+        ] {
             let course = load_file(&courses_dir().join(name)).expect("fixture loads");
             let reloaded = load_str(&PathBuf::from(name), &dump(&course))
                 .unwrap_or_else(|e| panic!("{name}: dumped text must reload: {e}"));

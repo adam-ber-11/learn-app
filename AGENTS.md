@@ -32,7 +32,7 @@ snapshots pipelines — details in `ROADMAP.md`. Three crates:
   GUI launch path (feature `gui`, **on by default**;
   `--no-default-features` builds headless).
 
-**297 tests** (theme builders, prefs/import/analytics, engine `study` +
+**298 tests** (theme builders, prefs/import/analytics, engine `study` +
 wall-clock sessions, FSRS scheduler invariants, the M8 adaptive practice
 feed, lesson read/unread tracking + lesson-prerequisite gating, orphan-row
 pruning, migration upgrade chains, double-submit/double-begin bookkeeping,
@@ -60,7 +60,7 @@ tests that compare PNG baselines), clippy-clean (default **and**
 | `docs/HISTORY.md` | Archived milestone detail (M1 → M6c) |
 | `ROADMAP.md` | Implementation state and what comes next (backlog) |
 | `CHANGELOG.md` | Release notes — Keep a Changelog format |
-| `courses/*.toml` | Dev/test fixtures — `math.toml`, `english.toml`, `logic.toml`, `theory.toml`; together they exercise every exercise kind + the lessons-only edge case, and `validate` must accept them cleanly |
+| `courses/*.toml` | Dev/test fixtures — `math.toml`, `english.toml`, `logic.toml`, `theory.toml`, `latex.toml`; together they exercise every exercise kind + the lessons-only edge case + a LaTeX rendering showcase (one lesson, heavy math), and `validate` must accept them cleanly |
 
 ## Commands
 

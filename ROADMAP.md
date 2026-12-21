@@ -17,7 +17,8 @@ swapped the scheduler to FSRS).
 **GUI-first, workspace split.** `learn validate | session | stats |
 sessions | lessons | lesson | reset | export | backup | import | settings`
 all work end-to-end against the fixture courses
-(`courses/math.toml`, `english.toml`, `logic.toml`, `theory.toml`);
+(`courses/math.toml`, `english.toml`, `logic.toml`, `theory.toml`,
+`latex.toml`);
 sessions are recorded, stats render a table with a due horizon and a
 7-day activity summary, and `--db`/`--courses`/`learn.toml` give multiple
 independent instances. **Bare `learn` opens the egui GUI** — course picker,
