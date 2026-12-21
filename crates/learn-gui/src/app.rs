@@ -41,7 +41,7 @@ use learn_core::storage::{Gathered, PrefsRepository as _, SqlitePrefs, gather};
 
 use super::answer::{AnswerInputs, DisplayOrder, answer_for};
 use super::charts;
-use super::math::MathCache;
+use super::math::{MathCache, MathImage};
 use super::screens::courses::{MergeDialog, RemoveDialog, RenameDialog};
 use super::theme::{self, Palette, ThemeId};
 use super::widgets;
@@ -867,8 +867,17 @@ impl LearnApp {
         let render = move |ui: &mut egui::Ui, src: &str, inline: bool| {
             let mut cache = cache.borrow_mut();
             match cache.texture(ui.ctx(), src, inline, color) {
-                Ok((handle, size)) => {
-                    ui.add(egui::Image::from_texture(&handle).fit_to_exact_size(size));
+                Ok((handle, size, baseline_from_top)) => {
+                    // Baseline-aligned (and centred for `$$…$$`) by the
+                    // widget — a plain `egui::Image` would top-align the
+                    // tight-cropped PNG and float the glyphs off the text
+                    // baseline.
+                    ui.add(MathImage {
+                        handle,
+                        size,
+                        baseline_from_top,
+                        display: !inline,
+                    });
                 }
                 Err(msg) => {
                     // Unrenderable math: verbatim `$…$` + the reason on hover.

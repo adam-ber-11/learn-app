@@ -1387,6 +1387,48 @@ fn renders_the_read_tab_with_a_structured_lesson() {
     std::fs::remove_file(&db).ok();
 }
 
+/// The LaTeX showcase course through the Read view — the regression
+/// baseline for baseline-aligned, device-resolution math: inline spans in
+/// the structures table share the text baseline, and `$$…$$` display
+/// equations centre under the heading.
+#[test]
+fn renders_the_latex_showcase_read_view() {
+    let latex = learn_core::loader::load_file(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/latex.toml"),
+    )
+    .expect("fixture course");
+    let db = temp_db("read-latex");
+    let app = app(vec![latex], db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Read;
+    harness
+        .state_mut()
+        .open_lesson(Some(("latex".to_string(), "latex-lesson-1".to_string())));
+    harness.step();
+    harness.step();
+    snapshot(&mut harness, "read-latex-showcase-light");
+
+    // Scroll to the display-equation section (centred `$$…$$` blocks).
+    harness.hover_at(egui::pos2(600.0, 400.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -20.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    harness.step();
+    snapshot(&mut harness, "read-latex-showcase-display-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
 /// The Read tab's list mode: per-course collapse carets plus the
 /// Expand all / Collapse all toolbar buttons.
 #[test]

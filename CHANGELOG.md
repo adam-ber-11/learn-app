@@ -13,6 +13,24 @@ All notable changes to this project are documented here. The format follows
   matrices, `cases`, `aligned`, tags, accents, fonts). A render test
   rasterizes every math span of the course through `latex-rust`, so the
   showcase never falls back to verbatim text.
+- **Read-view render baselines for the showcase** (`read-latex-showcase-*`)
+  — the regression guard for math alignment/sharpness: the structures table
+  (inline spans) and the display-equation section.
+
+### Changed
+
+- **LaTeX sits on the text baseline** — the `MathImage` widget paints each
+  formula so its baseline aligns with the surrounding text (the line grows
+  to fit descenders, TeX style) instead of top-aligning the tight-cropped
+  PNG; `$$…$$` display equations centre in the available width, as
+  `courses/latex.toml` promises.
+
+### Fixed
+
+- **LaTeX sharpness** — formula rasters are box-downsampled on the CPU to
+  the exact device-pixel grid they are displayed on (1:1 sampling at any
+  scale factor, cache keyed per scale factor), replacing the bilinear-only
+  minification of the 4× raster that stair-stepped thin strokes.
 
 ## [0.1.1] — 2026-12-21
 
