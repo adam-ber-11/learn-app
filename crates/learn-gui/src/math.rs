@@ -228,7 +228,7 @@ pub struct MathImage {
 
 impl egui::Widget for MathImage {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        let (row_height, ascent) = text_row_metrics(ui);
+        let (ascent, row_height) = text_row_metrics(ui);
         // The line grows to fit the formula's depth below the baseline
         // (ascent + depth) but never shrinks below the row it sits in.
         let depth = (self.size.y - self.baseline_from_top).max(0.0);
@@ -264,8 +264,10 @@ impl egui::Widget for MathImage {
 
 /// Ascent + row height of the text style a math span sits in, probed with a
 /// throwaway single-line galley (egui caches galleys, so repeat calls are a
-/// hash lookup). Commonmark sizes headings via rich-text *sections*, so the
-/// ui's own text style is the body style — the right baseline for inline
+/// hash lookup). The ascent is the galley's *placed* baseline (`glyph.pos.y`
+/// — what egui actually paints on, including its pixel rounding), not the
+/// raw font ascent. Commonmark sizes headings via rich-text *sections*, so
+/// the ui's own text style is the body style — the right baseline for inline
 /// math even inside a heading row.
 fn text_row_metrics(ui: &egui::Ui) -> (f32, f32) {
     let font_id = egui::FontSelection::Default.resolve(ui.style());
@@ -280,7 +282,7 @@ fn text_row_metrics(ui: &egui::Ui) -> (f32, f32) {
         .rows
         .first()
         .and_then(|placed| placed.row.glyphs.first())
-        .map(|glyph| glyph.font_ascent)
+        .map(|glyph| glyph.pos.y)
         .unwrap_or(0.0);
     (ascent, galley.rect.height())
 }
