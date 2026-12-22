@@ -38,6 +38,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The History render frame is byte-stable** — `renders_every_screen_in_the_default_theme`
+  renders History *after* starting a live session, and that session's
+  `begin_session` id is a fresh `Uuid::new_v4()`: the History table's
+  first row is the live session, so its Id cell wobbled on every run
+  (absorbed by the pixel tolerance, but never byte-stable under
+  `LEARN_SNAPSHOTS=overwrite`). The test now pins the id to
+  `seed9999-…` — the same treatment `pin_engine_clock` gives the clock.
 - **LaTeX sharpness** — formula rasters are box-downsampled on the CPU to
   the exact device-pixel grid they are displayed on (1:1 sampling at any
   scale factor, cache keyed per scale factor), replacing the bilinear-only

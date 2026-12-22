@@ -287,6 +287,22 @@ fn renders_every_screen_in_the_default_theme() {
     harness.state_mut().session_seed = Some(1);
     let phase = harness.state_mut().start_session().expect("start session");
     harness.state_mut().phase = phase;
+    // Pin the live session's id: `begin_session` stamps `started_at` from
+    // the pinned `test_clock` (pin_engine_clock), but its id is a fresh
+    // `Uuid::new_v4()` — and the History snapshot below renders that
+    // session as the table's first row, so the random UUID wobbled the
+    // frame on every run. Exactly one session is open (seed() closed
+    // them all); this test never submits on it, so the engine's
+    // in-memory id going stale is harmless.
+    let conn = rusqlite::Connection::open(&db).expect("open db to pin session id");
+    conn.pragma_update(None, "foreign_keys", "OFF")
+        .expect("fk off");
+    conn.execute(
+        "UPDATE sessions SET id = 'seed9999-0000-4000-8000-000000000000'
+         WHERE ended_at IS NULL",
+        [],
+    )
+    .expect("pin the live session id");
     snapshot(&mut harness, "exercise-card-light");
 
     // Dashboard: cards + heatmap + streaks + forecast.
