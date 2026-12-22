@@ -812,6 +812,7 @@ impl LearnApp {
         };
         self.courses.insert(pos, course.clone());
         self.selected.insert(pos, true);
+        self.persist_selected();
         self.refresh_hashes(&course);
     }
 
@@ -944,6 +945,7 @@ impl LearnApp {
             self.courses.remove(i);
             self.selected.remove(i);
         }
+        self.persist_selected();
         self.content_hashes
             .retain(|k, _| !k.starts_with(&format!("{}:", d.course_id)));
         self.expanded_courses.retain(|id| id != &d.course_id);
@@ -1331,11 +1333,13 @@ impl LearnApp {
                     (None, _) => format!("course `{}`", d.course_id),
                 };
                 ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("Remove {what}?"))
-                            .strong()
-                            .color(p.text),
-                    )
+                    egui::Label::new(theme::code_spans(
+                        &format!("Remove {what}?"),
+                        &p,
+                        ui.style(),
+                        ui.text_valign(),
+                        true,
+                    ))
                     .wrap(),
                 );
                 ui.add_space(6.0);
@@ -1536,8 +1540,12 @@ fn exercise_table(
                             };
                             let status = badge(ui, row.status.label(), color, p);
                             if let Some(lesson) = &row.locked_by {
-                                status.on_hover_text(format!(
-                                    "Read lesson `{lesson}` to unlock this exercise"
+                                status.on_hover_text(theme::code_spans(
+                                    &format!("Read lesson `{lesson}` to unlock this exercise"),
+                                    p,
+                                    ui.style(),
+                                    ui.text_valign(),
+                                    false,
                                 ));
                             }
                             ui.label(

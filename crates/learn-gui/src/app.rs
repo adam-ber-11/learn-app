@@ -94,6 +94,10 @@ pub(crate) enum ScreenAction {
 /// dismisses it immediately — see the nav in [`LearnApp::ui`]).
 const MESSAGE_TTL: Duration = Duration::from_secs(5);
 
+/// Pref key: the picker's checked courses, comma-joined by id (`""` =
+/// none). Missing ⇒ every course selected (the pre-persistence default).
+const PREF_SELECTED_COURSES: &str = "selected_courses";
+
 /// The status banner drawn at the top of the central panel.
 ///
 /// `sticky` banners — the fast cycle's result toast — survive the TTL and
@@ -147,6 +151,9 @@ pub(crate) struct ExerciseUi {
     pub(crate) inputs: AnswerInputs,
     hints_used: usize,
     pub(crate) flashcard_revealed: bool,
+    /// The "Show answer" aid was used: the canonical answer is displayed
+    /// on the exercise card (grading unchanged — it is not a hint).
+    pub(crate) answer_revealed: bool,
     /// Fast cycle: the next rendered frame requests focus on the exercise's
     /// first answer field (the text kinds), so typing can start without a
     /// click. Consumed by the widgets on first use.
@@ -160,6 +167,7 @@ impl ExerciseUi {
             inputs: AnswerInputs::default(),
             hints_used: 0,
             flashcard_revealed: false,
+            answer_revealed: false,
             focus_pending: true,
         };
         // Seed per-kind widget state from the exercise/presentation shapes.
@@ -495,6 +503,7 @@ impl LearnApp {
         };
         app.load_theme_pref();
         app.load_cycle_prefs();
+        app.load_selected_courses();
         app
     }
 
@@ -530,6 +539,43 @@ impl LearnApp {
         if let Ok(Some(v)) = prefs.get(PREF_CYCLE_FOCUS) {
             self.cycle_focus = matches!(v.trim(), "1" | "true");
         }
+    }
+
+    /// Best-effort: restore the remembered picker selection (a
+    /// broken/missing database or a missing pref simply keeps the default —
+    /// every course selected). A stored value is the comma-joined ids of
+    /// the checked courses; ids that no longer load as courses are ignored.
+    fn load_selected_courses(&mut self) {
+        let Ok(conn) = learn_core::storage::open(&self.db_path) else {
+            return;
+        };
+        let Ok(Some(value)) = SqlitePrefs::new(&conn).get(PREF_SELECTED_COURSES) else {
+            return;
+        };
+        let saved: Vec<&str> = value
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        for (i, course) in self.courses.iter().enumerate() {
+            self.selected[i] = saved.contains(&course.meta.id.as_str());
+        }
+    }
+
+    /// Persist the picker's checked courses (comma-joined ids; `""` =
+    /// none). Called wherever `selected` changes so the next launch
+    /// restores it. Best-effort — a broken database just skips the save.
+    pub(crate) fn persist_selected(&mut self) {
+        let value = self
+            .courses
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| self.selected[*i])
+            .map(|(_, c)| c.meta.id.as_str())
+            .collect::<Vec<_>>()
+            .join(",");
+        let _ =
+            self.with_conn(|conn| Ok(SqlitePrefs::new(conn).set(PREF_SELECTED_COURSES, &value)?));
     }
 
     /// Persist the fast-cycle preferences (Settings → Session flow saves
@@ -582,6 +628,7 @@ impl LearnApp {
         };
         self.content_hashes = Self::hash_courses(&self.courses);
         self.selected = vec![true; self.courses.len()];
+        self.load_selected_courses(); // the restored database's remembered picker state
         self.conn = None; // reopened lazily against the restored database
         self.engine = None;
         self.phase = Phase::Picking;
@@ -1144,6 +1191,7 @@ impl LearnApp {
         for (i, course) in self.courses.iter().enumerate() {
             self.selected[i] = course.meta.id == course_id;
         }
+        self.persist_selected();
         self.screen = Screen::Exercise;
         self.engine = None;
         self.phase = Phase::Picking;
@@ -1338,6 +1386,7 @@ impl LearnApp {
         // to do, so they can never fight the per-course checkboxes.
         let count = self.selected.iter().filter(|&&b| b).count();
         let total = self.courses.len();
+        let mut selection_changed = false;
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let all_on = count == total;
@@ -1346,6 +1395,7 @@ impl LearnApp {
                         .small();
                 if ui.add_enabled(!all_on, select_all).clicked() {
                     self.selected.fill(true);
+                    selection_changed = true;
                 }
                 let select_none = egui::Button::new(format!(
                     "{}  Select none",
@@ -1354,10 +1404,14 @@ impl LearnApp {
                 .small();
                 if ui.add_enabled(count > 0, select_none).clicked() {
                     self.selected.fill(false);
+                    selection_changed = true;
                 }
                 ui.weak(format!("{count} of {total} selected"));
             });
         });
+        if selection_changed {
+            self.persist_selected();
+        }
         ui.add_space(2.0);
 
         let due = self.due_counts();
@@ -1385,6 +1439,7 @@ impl LearnApp {
                         // the title. Centring both puts their text on one
                         // axis.
                         ui.horizontal(|ui| {
+                            let before = self.selected[i];
                             ui.checkbox(
                                 &mut self.selected[i],
                                 RichText::new(&course.meta.title)
@@ -1392,6 +1447,9 @@ impl LearnApp {
                                     .color(p.text)
                                     .size(15.0),
                             );
+                            if self.selected[i] != before {
+                                selection_changed = true;
+                            }
                             ui.label(
                                 RichText::new(format!("· {}", course.meta.id))
                                     .weak()
@@ -1447,6 +1505,9 @@ impl LearnApp {
                     ui.add_space(8.0);
                 }
             });
+        if selection_changed {
+            self.persist_selected();
+        }
 
         ui.add_space(4.0);
         let mut start = false;
@@ -1777,6 +1838,26 @@ impl LearnApp {
                 self.markdown(ui, hint);
             }
 
+            // Show-answer aid: reveals the canonical answer without
+            // grading (kinds without one — free text, flashcards — skip
+            // it; flashcards reveal through their own button).
+            let canonical = learn_core::engine::session::correct_answer(&ex.next.exercise);
+            if let Some(answer) = &canonical {
+                ui.add_space(8.0);
+                if ex.answer_revealed {
+                    ui.horizontal(|ui| {
+                        ui.weak("answer:");
+                        ui.monospace(answer);
+                    });
+                } else if ui
+                    .small_button(format!("{}  Show answer", egui_phosphor::regular::EYE))
+                    .on_hover_text("Reveal the correct answer without grading")
+                    .clicked()
+                {
+                    ex.answer_revealed = true;
+                }
+            }
+
             // Flashcards: Enter reveals the back (grade buttons/digits submit).
             if flashcard && want.submit && !ex.flashcard_revealed {
                 ex.flashcard_revealed = true;
@@ -2037,6 +2118,7 @@ impl LearnApp {
         if restart {
             self.engine = None;
             self.selected = vec![true; self.courses.len()];
+            self.persist_selected();
             return Phase::Picking;
         }
         Phase::Done { attempts, correct }
@@ -2139,26 +2221,41 @@ impl eframe::App for LearnApp {
                     .corner_radius(CornerRadius::same(8))
                     .inner_margin(egui::Margin::symmetric(10, 7))
                     .show(ui, |ui| {
-                        ui.horizontal(|ui| {
+                        ui.horizontal_top(|ui| {
                             ui.colored_label(
                                 p.wrong,
                                 RichText::new(egui_phosphor::regular::WARNING).size(15.0),
                             );
-                            ui.label(RichText::new(err).color(p.text));
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui
-                                        .small_button(
-                                            RichText::new(egui_phosphor::regular::X).size(13.0),
-                                        )
-                                        .on_hover_text("Dismiss")
-                                        .clicked()
-                                    {
-                                        dismissed = true;
-                                    }
-                                },
-                            );
+                            // The message column is width-capped to leave
+                            // room for the dismiss button: a long error
+                            // wraps beside it instead of overflowing the
+                            // panel edge and pushing the button out of
+                            // sight (same pattern as the reader's header).
+                            // Backtick-delimited spans render as code chips
+                            // (RichText does no markdown parsing).
+                            ui.vertical(|ui| {
+                                ui.set_max_width((ui.available_width() - 30.0).max(80.0));
+                                ui.add(
+                                    egui::Label::new(theme::message_with_code(
+                                        &err,
+                                        &p,
+                                        ui.style(),
+                                        ui.text_valign(),
+                                    ))
+                                    .wrap(),
+                                );
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                                if ui
+                                    .small_button(
+                                        RichText::new(egui_phosphor::regular::X).size(13.0),
+                                    )
+                                    .on_hover_text("Dismiss")
+                                    .clicked()
+                                {
+                                    dismissed = true;
+                                }
+                            });
                         });
                     });
                 if dismissed {

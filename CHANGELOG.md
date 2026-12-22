@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The Exercise picker remembers its selection** — the checked courses are
+  persisted to the `prefs` table (`selected_courses`) and restored on the
+  next launch; a database without the pref keeps the all-selected default.
+- **A "Show answer" aid on the exercise card** — reveals the canonical
+  answer (monospace) without grading; the kinds without one (free text,
+  flashcards) don't show the button.
 - **`courses/latex.toml`** — a LaTeX rendering showcase fixture: one short
   lesson packed with `$…$` / `$$…$$` examples (fractions, radicals,
   matrices, `cases`, `aligned`, tags, accents, fonts). A render test
@@ -38,6 +44,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Literal backticks in user-facing strings** — the error banner, the
+  remove-course dialog and the locked-exercise tooltip quoted ids/paths
+  with backticks that rendered as stray ticks (egui's `RichText` does no
+  markdown parsing). They now go through the same backtick→code-chip
+  splitting the status banner already used (`theme::code_spans`).
+- **The error banner overflows narrow windows** — a long error (the
+  loader's quotes the file path) ran past the panel edge, hiding the
+  dismiss button; the message column is now width-capped so the error
+  wraps beside the button (the reader-header pattern).
+- **The History table overflows on narrow windows** — a session spanning
+  several long course ids stretched the table past the panel, cropping
+  Accuracy / Id / the action buttons; the Courses cell now shows the
+  first id + a `+N` marker with the full list on hover.
 - **The History render frame is byte-stable** — `renders_every_screen_in_the_default_theme`
   renders History *after* starting a live session, and that session's
   `begin_session` id is a fresh `Uuid::new_v4()`: the History table's

@@ -1124,8 +1124,9 @@ pub fn stored_config(conn: &rusqlite::Connection) -> SchedulerConfig {
 }
 
 /// Human-readable correct answer per kind; `None` for the kinds the user
-/// produces themselves (`free_text`, `flashcard`).
-fn correct_answer(exercise: &Exercise) -> Option<String> {
+/// produces themselves (`free_text`, `flashcard`). Shared with the GUI's
+/// "Show answer" aid.
+pub fn correct_answer(exercise: &Exercise) -> Option<String> {
     match &exercise.kind {
         ExerciseKind::MultipleChoice { answer, .. } => Some(answer.clone()),
         ExerciseKind::MultiSelect { answers, .. } => Some(answers.join(", ")),

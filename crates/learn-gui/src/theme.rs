@@ -699,6 +699,18 @@ pub(crate) fn message_with_code(
     style: &Style,
     valign: Align,
 ) -> WidgetText {
+    code_spans(text, p, style, valign, false)
+}
+
+/// Like [`message_with_code`], but every span is `.strong()` — for dialog
+/// titles that carry inline code.
+pub(crate) fn code_spans(
+    text: &str,
+    p: &Palette,
+    style: &Style,
+    valign: Align,
+    strong: bool,
+) -> WidgetText {
     let mut job = LayoutJob::default();
     let mut in_code = false;
     for part in text.split('`') {
@@ -710,6 +722,7 @@ pub(crate) fn message_with_code(
         } else {
             RichText::new(part).color(p.text)
         };
+        let span = if strong { span.strong() } else { span };
         span.append_to(&mut job, style, FontSelection::Default, valign);
         in_code = !in_code;
     }

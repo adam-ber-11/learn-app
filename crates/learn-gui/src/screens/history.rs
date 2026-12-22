@@ -114,7 +114,20 @@ impl LearnApp {
                                 .map(|end| format_duration((end - s.started_at).num_seconds()))
                                 .unwrap_or_else(|| "open".to_string());
                             ui.label(duration);
-                            ui.label(s.course_ids.join(", "));
+                            // Long course lists would stretch the table past
+                            // the panel (hiding Accuracy / Id / the buttons):
+                            // show the first id + a "+N" overflow marker and
+                            // move the full list to the hover text.
+                            let full = s.course_ids.join(", ");
+                            let shown = if s.course_ids.len() > 1 && full.len() > 32 {
+                                format!("{} +{}", s.course_ids[0], s.course_ids.len() - 1)
+                            } else {
+                                full.clone()
+                            };
+                            let cell = ui.label(&shown);
+                            if shown != full {
+                                cell.on_hover_text(&full);
+                            }
                             ui.label(row.attempts.to_string());
                             ui.label(row.correct.to_string());
                             ui.label(format_pct(row.accuracy()));

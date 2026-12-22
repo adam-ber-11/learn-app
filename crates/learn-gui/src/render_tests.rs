@@ -1844,3 +1844,101 @@ fn renders_the_reader_header_without_overlapping_the_actions() {
 
     std::fs::remove_file(&db).ok();
 }
+
+/// The Exercise picker remembers its checked courses across restarts: the
+/// selection persists to the `prefs` table and a fresh app over the same
+/// database restores it (a database without the pref keeps the
+/// all-selected default — covered by every other picker test).
+#[test]
+fn picker_selection_survives_a_restart() {
+    let courses = fixture_courses(); // math + english
+    let db = temp_db("remember-selection");
+    let first = app(courses.clone(), db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| first);
+
+    harness.state_mut().screen = Screen::Exercise;
+    harness.step();
+
+    // Uncheck everything, then re-check english via its card's checkbox.
+    harness.get_by_label_contains("Select none").click();
+    harness.step();
+    harness
+        .get_by_label_contains("Simple English Vocabulary")
+        .click();
+    harness.step();
+    assert_eq!(
+        harness.state().selected,
+        vec![false, true],
+        "only english stays checked"
+    );
+    drop(harness);
+
+    // A restart over the same database restores exactly that selection.
+    let app2 = app(courses, db.clone());
+    assert_eq!(
+        app2.selected,
+        vec![false, true],
+        "the selection is remembered"
+    );
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// The exercise card's "Show answer" aid: reveals the canonical answer
+/// without grading (the render-test seed serves the order exercise, whose
+/// answer is canonical).
+#[test]
+fn show_answer_reveals_the_correct_answer() {
+    let courses = fixture_courses();
+    let db = temp_db("show-answer");
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Exercise;
+    harness.state_mut().session_seed = Some(1);
+    let phase = harness.state_mut().start_session().expect("start session");
+    harness.state_mut().phase = phase;
+    harness.step();
+
+    harness.get_by_label_contains("Show answer").click();
+    harness.step(); // the click is processed …
+    harness.step(); // … and the reveal renders on the following frame
+    harness.get_by_label_contains("answer:");
+    snapshot(&mut harness, "exercise-answer-revealed-light");
+
+    std::fs::remove_file(&db).ok();
+}
+
+/// Narrow-window regression (error banner): a long error — like the loader's,
+/// which quotes the file path in backticks — wraps beside the dismiss button
+/// instead of overflowing the panel, and the backtick spans render as code
+/// chips rather than literal ticks.
+#[test]
+fn error_banner_wraps_long_errors() {
+    let courses = fixture_courses();
+    let db = temp_db("error-wrap");
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(620.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().error = Some(
+        "adding course: loading the picked file: `/home/adam/Documents/learn_courses/\
+         c-programming-final-exam-v2.toml` : TOML syntax error: missing escaped value, \
+         expected one of \"]\", \"}\", \",\" or a newline"
+            .to_string(),
+    );
+    snapshot(&mut harness, "error-banner-narrow-light");
+
+    std::fs::remove_file(&db).ok();
+}
