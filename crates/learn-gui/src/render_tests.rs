@@ -18,7 +18,7 @@ use learn_core::loader;
 use learn_core::model::course::{Course, ExerciseKind};
 use learn_core::model::progress::Rating;
 
-use crate::app::{CycleFeedback, ExerciseUi, LearnApp, Phase, Screen};
+use crate::app::{CycleFeedback, ExerciseUi, LearnApp, Phase, PracticeTarget, Screen};
 use crate::screens::courses::{MergeDialog, RemoveDialog, RenameDialog};
 use crate::theme::ThemeId;
 
@@ -104,6 +104,47 @@ fn seed_answer(next: &NextUp) -> UserAnswer {
         ),
         ExerciseKind::FreeText { answers, .. } => UserAnswer::Texts(answers.clone()),
         ExerciseKind::Order { items, .. } => UserAnswer::Order(items.clone()),
+        ExerciseKind::Match { pairs } => {
+            UserAnswer::Match(pairs.iter().map(|p| p.right.clone()).collect())
+        }
+        ExerciseKind::Flashcard { .. } => UserAnswer::SelfGrade(Rating::Good),
+    }
+}
+
+/// The fully-correct [`UserAnswer`] for any exercise kind — the engine
+/// tests' `answer_for`, ported for the render tests' scripted sessions
+/// (the early-badge test needs a *correct* introduction: a wrong one
+/// repeats the exercise instead of moving on).
+fn canonical_answer(exercise: &learn_core::model::course::Exercise) -> UserAnswer {
+    match &exercise.kind {
+        ExerciseKind::MultipleChoice { options, answer } => {
+            let idx = options
+                .iter()
+                .position(|o| o == answer)
+                .expect("answer is one of the options");
+            UserAnswer::Choice(idx)
+        }
+        ExerciseKind::MultiSelect { options, answers } => UserAnswer::Choices(
+            answers
+                .iter()
+                .map(|a| {
+                    options
+                        .iter()
+                        .position(|o| o == a)
+                        .expect("answer is one of the options")
+                })
+                .collect(),
+        ),
+        ExerciseKind::TrueFalse { answer } => UserAnswer::Bool(*answer),
+        ExerciseKind::Numeric { answer, .. } => UserAnswer::Number(*answer),
+        ExerciseKind::FillBlank { slots } => UserAnswer::Texts(
+            slots
+                .iter()
+                .map(|s| s.answers.first().cloned().unwrap_or_default())
+                .collect(),
+        ),
+        ExerciseKind::FreeText { answers, .. } => UserAnswer::Texts(answers.clone()),
+        ExerciseKind::Order { answer, .. } => UserAnswer::Order(answer.clone()),
         ExerciseKind::Match { pairs } => {
             UserAnswer::Match(pairs.iter().map(|p| p.right.clone()).collect())
         }
@@ -583,7 +624,11 @@ fn renders_practice_options_and_the_early_badge() {
     );
     engine.start_practice(PracticeGoal::Attempts(5), true);
     let nu = engine.next().expect("next").expect("first new");
-    engine.submit(&seed_answer(&nu), false).expect("submit");
+    // The canonical answer: a wrong one would repeat the exercise
+    // (repeat-until-correct) instead of moving on to the early review.
+    engine
+        .submit(&canonical_answer(&nu.exercise), false)
+        .expect("submit");
     let st = engine.state(&nu.exercise_key).expect("state").expect("row");
     let hours = (f64::from(st.stability) * 12.0) as i64;
     engine.config_mut().desired_retention = 0.99;
@@ -678,7 +723,7 @@ fn enter_on_the_practice_n_field_focuses_start_practice() {
         .with_size(egui::vec2(1120.0, 800.0))
         .build_eframe(|_cc| app);
     harness.state_mut().practice_open = true;
-    harness.state_mut().practice_clear_weak = false;
+    harness.state_mut().practice_target = PracticeTarget::Attempts;
     harness.step();
 
     harness.get_by_label_contains("N exercises").click();
@@ -1941,4 +1986,27 @@ fn error_banner_wraps_long_errors() {
     snapshot(&mut harness, "error-banner-narrow-light");
 
     std::fs::remove_file(&db).ok();
+}
+
+/// Narrow-window regression (the 745px bug reports): the Courses toolbar's
+/// Expand/Collapse group drops to its own row instead of overlapping the
+/// search field, and the Read tab's lesson rows keep their action buttons
+/// inside the card.
+#[test]
+fn renders_the_toolbars_on_a_narrow_window() {
+    let courses = fixture_courses();
+    let db = temp_db("toolbar-narrow");
+    let app = app(courses.clone(), db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(745.0, 640.0))
+        .build_eframe(|_cc| app);
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    snapshot(&mut harness, "courses-toolbar-narrow-light");
+    harness.state_mut().screen = Screen::Read;
+    harness.step();
+    snapshot(&mut harness, "read-toolbar-narrow-light");
+    let _ = std::fs::remove_file(&db);
 }

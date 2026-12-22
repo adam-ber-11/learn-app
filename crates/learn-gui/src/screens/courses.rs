@@ -406,32 +406,18 @@ impl LearnApp {
             })
             .collect();
 
-        // ---- search + expand controls
-        ui.horizontal(|ui| {
-            ui.add_space(2.0);
-            ui.colored_label(
-                p.weak_text,
-                RichText::new(egui_phosphor::regular::MAGNIFYING_GLASS).size(15.0),
-            );
-            ui.add(
-                egui::TextEdit::singleline(&mut self.courses_query)
-                    .hint_text("Search titles, ids, tags…")
-                    .desired_width(320.0),
-            );
-            if !self.courses_query.is_empty()
-                && ui
-                    .small_button(format!("{} clear", egui_phosphor::regular::X))
-                    .clicked()
-            {
-                self.courses_query.clear();
-            }
-            if ui
-                .button(format!("{} Add course", egui_phosphor::regular::PLUS))
-                .on_hover_text("Copy course file(s) into the courses directory — the picker accepts several at once")
-                .clicked()
-            {
-                self.pick_and_add();
-            }
+        // ---- search + expand controls. The Expand/Collapse group is a
+        // right-to-left sub-layout, which reports no width of its own —
+        // a wrapping layout can't place it, so an explicit width
+        // threshold decides: below it the group drops to its own row
+        // instead of overlapping the search field (the Read tab's
+        // toolbar uses the same pattern).
+        const TOOLBAR_SINGLE_ROW_MIN: f32 = 760.0;
+        let single_row = ui.available_width() >= TOOLBAR_SINGLE_ROW_MIN;
+        let mut add_clicked = false;
+        let mut expand_clicked = false;
+        let mut collapse_clicked = false;
+        let mut expand_collapse = |ui: &mut egui::Ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Right-to-left: "Collapse all" ends up rightmost.
                 if ui
@@ -446,7 +432,7 @@ impl LearnApp {
                     .on_hover_text("Collapse every expanded course")
                     .clicked()
                 {
-                    self.expanded_courses.clear();
+                    collapse_clicked = true;
                 }
                 if ui
                     .add_enabled(
@@ -460,10 +446,56 @@ impl LearnApp {
                     .on_hover_text("Expand every matching course")
                     .clicked()
                 {
-                    self.expanded_courses = matches.iter().map(|c| c.id.clone()).collect();
+                    expand_clicked = true;
                 }
             });
+        };
+
+        ui.horizontal(|ui| {
+            ui.add_space(2.0);
+            ui.colored_label(
+                p.weak_text,
+                RichText::new(egui_phosphor::regular::MAGNIFYING_GLASS).size(15.0),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut self.courses_query)
+                    .hint_text("Search titles, ids, tags\u{2026}")
+                    .desired_width(320.0),
+            );
+            if !self.courses_query.is_empty()
+                && ui
+                    .small_button(format!("{} clear", egui_phosphor::regular::X))
+                    .clicked()
+            {
+                self.courses_query.clear();
+            }
+            if ui
+                .button(format!("{} Add course", egui_phosphor::regular::PLUS))
+                .on_hover_text("Copy course file(s) into the courses directory \u{2014} the picker accepts several at once")
+                .clicked()
+            {
+                add_clicked = true;
+            }
+            if single_row {
+                expand_collapse(ui);
+            }
         });
+        if !single_row {
+            // The group's own row — right-aligned by the RTL layout.
+            ui.horizontal(|ui| {
+                ui.add_space(2.0);
+                expand_collapse(ui);
+            });
+        }
+        if add_clicked {
+            self.pick_and_add();
+        }
+        if collapse_clicked {
+            self.expanded_courses.clear();
+        }
+        if expand_clicked {
+            self.expanded_courses = matches.iter().map(|c| c.id.clone()).collect();
+        }
         ui.add_space(8.0);
 
         egui::ScrollArea::vertical()

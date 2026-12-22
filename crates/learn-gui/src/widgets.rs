@@ -119,14 +119,32 @@ pub fn lesson_row(
     action: Option<LessonAction>,
 ) -> LessonRowClick {
     let mut clicks = LessonRowClick::default();
+    // Reserve the trailing action's width (the Read/Close button plus,
+    // on read rows, the unread toggle) so a long title / tag row wraps
+    // *beside* the buttons instead of pushing them past the card edge.
+    let reserve = if action.is_some() { 130.0 } else { 0.0 } + if lesson.read { 36.0 } else { 0.0 };
     ui.horizontal(|ui| {
         lesson_badges(ui, p, lesson);
-        ui.label(egui::RichText::new(&lesson.title).color(p.text));
-        ui.weak(format!("· {}", lesson.lesson_id));
-        for tag in &lesson.tags {
-            ui.add_space(2.0);
-            super::charts::badge(ui, tag, p.weak_text, p);
-        }
+        ui.vertical(|ui| {
+            ui.set_max_width((ui.available_width() - reserve).max(80.0));
+            // Title + id wrap together (plain labels wrap inside their
+            // galley). The tag chips get their own wrapped line: a
+            // `Frame`-based widget measures its child at the *remaining*
+            // line width, so a chip landing on a nearly-full line would
+            // collapse to one character per line.
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new(&lesson.title).color(p.text));
+                ui.weak(format!("· {}", lesson.lesson_id));
+            });
+            if !lesson.tags.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    for tag in &lesson.tags {
+                        ui.add_space(2.0);
+                        super::charts::badge(ui, tag, p.weak_text, p);
+                    }
+                });
+            }
+        });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // Right-to-left: the action button ends up rightmost, the
             // unread toggle left of it.

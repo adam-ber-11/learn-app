@@ -325,12 +325,15 @@ impl LearnApp {
             });
         };
 
-        // The toolbar's width (two small buttons + spacing) and the
-        // shortcut's minimum (button + spacing): below their sum the two
-        // stack instead of squeezing into one row.
+        // The toolbar's width (two small buttons + spacing), the
+        // shortcut's button, and the "next unread" label's comfortable
+        // width: below their sum the two stack instead of squeezing into
+        // one row — the label used to truncate to "next unread: englis…"
+        // on narrow windows.
         const CONTROLS_RESERVE: f32 = 240.0;
         const SHORTCUT_MIN: f32 = 178.0;
-        if ui.available_width() >= CONTROLS_RESERVE + SHORTCUT_MIN {
+        const LABEL_RESERVE: f32 = 300.0;
+        if ui.available_width() >= CONTROLS_RESERVE + SHORTCUT_MIN + LABEL_RESERVE {
             // One row: cap the shortcut's column so the toolbar always
             // fits beside it.
             let cap = ui.available_width() - CONTROLS_RESERVE;

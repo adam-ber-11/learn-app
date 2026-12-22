@@ -720,8 +720,9 @@ fn practice_early_good_extends_stability() {
 
 #[test]
 fn practice_requeues_a_lapse_within_the_session() {
-    // Anki-style learn-ahead: a wrong answer re-queues the exercise so the
-    // feed brings it back before moving on — and only once per session.
+    // Repeat-until-correct: a wrong answer re-serves the exercise
+    // immediately (fresh presentation seed) — and once it is recovered,
+    // the feed moves on to the next exercise.
     let mut e = practice_engine();
     e.set_now(at("2026-01-01T00:00:00Z"));
     e.begin_session().expect("begin session");
@@ -733,11 +734,14 @@ fn practice_requeues_a_lapse_within_the_session() {
 
     let again = e.next().expect("next").expect("the lapse comes back");
     assert_eq!(again.exercise.id, "p1");
-    assert!(again.early, "served through the weak-spot feed");
+    assert!(
+        !again.is_new,
+        "the repeat re-serves the introduced exercise"
+    );
     e.submit(&answer_for(&again.exercise), false)
         .expect("submit"); // recovered
 
-    // Recovered + seen ⇒ the feed moves on to the next exercise.
+    // Recovered ⇒ the feed moves on to the next exercise.
     let next = e.next().expect("next").expect("p2");
     assert_eq!(next.exercise.id, "p2");
 }
@@ -766,8 +770,8 @@ fn practice_resurfaces_a_previous_sessions_lapse() {
 
 #[test]
 fn practice_repeats_a_lapse_until_recovered() {
-    // Every wrong answer re-queues the exercise — repeats are unlimited
-    // within the session until it is recovered (Anki-style learn-ahead).
+    // Every wrong answer re-serves the exercise (repeat-until-correct) —
+    // repeats are unlimited within the session until it is recovered.
     let mut e = practice_engine();
     e.set_now(at("2026-01-01T00:00:00Z"));
     e.begin_session().expect("begin session");
@@ -780,7 +784,7 @@ fn practice_repeats_a_lapse_until_recovered() {
     for round in 1..=3 {
         let again = e.next().expect("next").expect("re-queued");
         assert_eq!(again.exercise.id, "p1", "lapse #{round} re-queued");
-        assert!(again.early && again.weak);
+        assert!(!again.is_new, "lapse #{round} re-served, not re-introduced");
         e.submit(&UserAnswer::Bool(false), false).expect("submit");
     }
 
@@ -791,6 +795,76 @@ fn practice_repeats_a_lapse_until_recovered() {
         .expect("submit");
     let next = e.next().expect("next").expect("p2");
     assert_eq!(next.exercise.id, "p2");
+}
+
+#[test]
+fn wrong_answers_repeat_until_correct_in_a_plain_session() {
+    // Repeat-until-correct outside practice too: a wrong answer keeps the
+    // exercise on stage until it is answered correctly, then the queue
+    // moves on.
+    let mut e = numeric_engine(); // n1: 60 ± 0.5, no prerequisites
+    e.set_now(at("2026-01-01T00:00:00Z"));
+    e.begin_session().expect("begin session");
+
+    let nu = e.next().expect("next").expect("n1");
+    assert_eq!(nu.exercise.id, "n1");
+    e.submit(&UserAnswer::Number(10.0), false).expect("submit"); // wrong
+
+    let again = e.next().expect("next").expect("n1 repeats");
+    assert_eq!(
+        again.exercise.id, "n1",
+        "a wrong answer repeats the exercise"
+    );
+    assert!(!again.is_new, "the repeat re-serves, not re-introduces");
+    e.submit(&answer_for(&again.exercise), false)
+        .expect("submit");
+    assert!(e.next().expect("next").is_none(), "the session is done");
+}
+
+#[test]
+fn clear_weak_ignores_the_daily_new_cap() {
+    // The `ClearWeak` goal keeps introducing new exercises past the
+    // `daily_new` pace cap — the session used to end after a few
+    // exercises while unintroduced ones remained.
+    let mut e = practice_engine();
+    e.config_mut().daily_new = 1; // the plain-session cap: one per day
+    e.set_now(at("2026-01-01T00:00:00Z"));
+    e.begin_session().expect("begin session");
+    e.start_practice(PracticeGoal::ClearWeak, true);
+
+    let mut served: Vec<String> = Vec::new();
+    for _ in 0..6 {
+        let Some(nu) = e.next().expect("next") else {
+            break;
+        };
+        served.push(nu.exercise.id.clone());
+        e.submit(&answer_for(&nu.exercise), false).expect("submit");
+    }
+    served.sort();
+    assert_eq!(served, vec!["p1", "p2", "p3"], "all exercises introduced");
+}
+
+#[test]
+fn infinite_practice_never_exhausts() {
+    // The Infinite goal keeps feeding: new introductions first, then the
+    // weak-spot pool, then the filler stage — the session runs until the
+    // user ends it (no natural exhaustion, no attempt cap).
+    let mut e = practice_engine();
+    e.set_now(at("2026-01-01T00:00:00Z"));
+    e.begin_session().expect("begin session");
+    e.start_practice(PracticeGoal::Infinite, true);
+
+    for round in 0..10 {
+        let nu = e.next().expect("next").expect("infinite keeps feeding");
+        assert!(
+            matches!(nu.exercise.id.as_str(), "p1" | "p2" | "p3"),
+            "round {round} served {}",
+            nu.exercise.id
+        );
+        e.submit(&answer_for(&nu.exercise), false).expect("submit");
+    }
+    // No fixed target for the Infinite goal.
+    assert_eq!(e.practice_progress(), None);
 }
 
 #[test]

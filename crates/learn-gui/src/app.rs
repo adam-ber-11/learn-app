@@ -282,6 +282,21 @@ impl PickSubmit {
     }
 }
 
+/// Which practice goal the picker's options row selects — the GUI-side
+/// mirror of the core's [`PracticeGoal`] (the N of [`Attempts`] lives in
+/// [`LearnApp::practice_n`](PracticeTarget::Attempts)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum PracticeTarget {
+    /// Feed weak spots until they're cleared (natural exhaustion).
+    #[default]
+    ClearWeak,
+    /// Keep feeding the most-likely-to-be-forgotten exercises until the
+    /// user ends the session.
+    Infinite,
+    /// A fixed number of graded attempts.
+    Attempts,
+}
+
 /// The `learn-gui` application: loaded courses + the session engine + nav.
 pub struct LearnApp {
     // ---- shared state
@@ -367,9 +382,8 @@ pub struct LearnApp {
     // ---- Practice (adaptive feed) options — Study picker (M8)
     /// The picker shows the practice options row.
     pub(crate) practice_open: bool,
-    /// Goal choice: `true` = clear weak spots (natural exhaustion),
-    /// `false` = a fixed number of exercises.
-    pub(crate) practice_clear_weak: bool,
+    /// Goal choice — clear weak spots / infinite / N exercises.
+    pub(crate) practice_target: PracticeTarget,
     /// The N of the "N exercises" goal.
     pub(crate) practice_n: usize,
     /// Interleave eligible new exercises into the practice feed.
@@ -478,7 +492,7 @@ impl LearnApp {
             best_streak: 0,
             misses: HashMap::new(),
             practice_open: false,
-            practice_clear_weak: true,
+            practice_target: PracticeTarget::ClearWeak,
             practice_n: 20,
             practice_include_new: true,
             courses_query: String::new(),
@@ -1036,10 +1050,10 @@ impl LearnApp {
     /// ascending predicted recall — with the picker's goal and the
     /// include-new choice.
     pub(crate) fn start_practice(&mut self) -> anyhow::Result<Phase> {
-        let goal = if self.practice_clear_weak {
-            PracticeGoal::ClearWeak
-        } else {
-            PracticeGoal::Attempts(self.practice_n.max(1))
+        let goal = match self.practice_target {
+            PracticeTarget::ClearWeak => PracticeGoal::ClearWeak,
+            PracticeTarget::Infinite => PracticeGoal::Infinite,
+            PracticeTarget::Attempts => PracticeGoal::Attempts(self.practice_n.max(1)),
         };
         self.open_engine()?;
         if let Some(engine) = &mut self.engine {
@@ -1075,7 +1089,10 @@ impl LearnApp {
         ex: ExerciseUi,
         answer: &learn_core::grading::UserAnswer,
     ) -> Phase {
-        let hinted = ex.hints_used > 0;
+        // A hint *or* a revealed answer marks the attempt as aided — the
+        // rating drops one step before FSRS sees it, so peeking never
+        // schedules the exercise as fully self-recalled.
+        let hinted = ex.hints_used > 0 || ex.answer_revealed;
         let Some(engine) = self.engine.as_mut() else {
             return Phase::Picking;
         };
@@ -1571,11 +1588,24 @@ impl LearnApp {
                      weak spots before their due date.",
                 );
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.weak("Goal:");
-                    ui.radio_value(&mut self.practice_clear_weak, true, "Clear weak spots");
-                    ui.radio_value(&mut self.practice_clear_weak, false, "N exercises");
-                    if !self.practice_clear_weak {
+                    ui.radio_value(
+                        &mut self.practice_target,
+                        PracticeTarget::ClearWeak,
+                        "Clear weak spots",
+                    );
+                    ui.radio_value(
+                        &mut self.practice_target,
+                        PracticeTarget::Infinite,
+                        "Infinite",
+                    );
+                    ui.radio_value(
+                        &mut self.practice_target,
+                        PracticeTarget::Attempts,
+                        "N exercises",
+                    );
+                    if self.practice_target == PracticeTarget::Attempts {
                         // Remember the focus *before* the field renders:
                         // Enter commits the edit and surrenders focus
                         // mid-render, which would hide the very focus this
@@ -1922,7 +1952,7 @@ impl LearnApp {
                 ui.weak(format!(
                     "rating: {}{}",
                     format!("{:?}", fb.rating).to_lowercase(),
-                    if fb.hinted { " (hint used)" } else { "" }
+                    if fb.hinted { " (aid used)" } else { "" }
                 ));
             });
             if let Some(explanation) = &fb.explanation {
@@ -2065,11 +2095,7 @@ impl LearnApp {
                 stat(
                     ui,
                     &self.hints_used.to_string(),
-                    if self.hints_used == 1 {
-                        "hint used"
-                    } else {
-                        "hints used"
-                    },
+                    "aid used (hint / answer)",
                     p.near,
                 );
                 stat(ui, &self.best_streak.to_string(), "best streak", p.accent);

@@ -66,6 +66,10 @@ pub enum Command {
         /// target (the default practice goal; implies `--practice`)
         #[arg(long)]
         clear_weak: bool,
+        /// Practice goal: keep feeding the most-likely-to-be-forgotten
+        /// exercises until the session is ended (implies `--practice`)
+        #[arg(long)]
+        infinite: bool,
         /// Don't interleave eligible new exercises into the practice feed
         #[arg(long)]
         no_new: bool,
@@ -178,24 +182,31 @@ pub fn run(cli: Cli) -> anyhow::Result<()> {
             practice,
             goal,
             clear_weak,
+            infinite,
             no_new,
         } => {
-            if goal.is_some() && clear_weak {
-                anyhow::bail!("pass --goal N or --clear-weak, not both");
+            if goal.is_some() && (clear_weak || infinite) {
+                anyhow::bail!("pass --goal N, --clear-weak or --infinite, not more than one");
+            }
+            if clear_weak && infinite {
+                anyhow::bail!("pass --clear-weak or --infinite, not both");
             }
             if let Some(n) = goal
                 && !(1..=500).contains(&n)
             {
                 anyhow::bail!("--goal expects 1..=500 attempts, got {n}");
             }
-            // Any of the three flags turns on practice mode; `--goal N`
+            // Any of the goal flags turns on practice mode; `--goal N`
             // counts attempts, `--clear-weak` (the default goal) exhausts
-            // the weak-spot pool.
-            let practice_options = if practice || goal.is_some() || clear_weak {
+            // the weak-spot pool, `--infinite` never stops on its own.
+            let practice_options = if practice || goal.is_some() || clear_weak || infinite {
                 Some(session::PracticeOptions {
-                    goal: goal
-                        .map(PracticeGoal::Attempts)
-                        .unwrap_or(PracticeGoal::ClearWeak),
+                    goal: if infinite {
+                        PracticeGoal::Infinite
+                    } else {
+                        goal.map(PracticeGoal::Attempts)
+                            .unwrap_or(PracticeGoal::ClearWeak)
+                    },
                     include_new: !no_new,
                 })
             } else {

@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
 - **A "Show answer" aid on the exercise card** — reveals the canonical
   answer (monospace) without grading; the kinds without one (free text,
   flashcards) don't show the button.
+- **An "Infinite" practice goal** — next to "Clear weak spots" in the
+  picker (and `learn session --infinite`): the weak-spot feed (then the
+  filler) keeps serving the most-likely-to-be-forgotten exercises until
+  the session is ended, instead of stopping on natural exhaustion.
 - **`courses/latex.toml`** — a LaTeX rendering showcase fixture: one short
   lesson packed with `$…$` / `$$…$$` examples (fractions, radicals,
   matrices, `cases`, `aligned`, tags, accents, fonts). A render test
@@ -25,6 +29,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Wrong answers repeat the exercise** — a not-quite-correct answer
+  (wrong / near-miss / partial) re-serves the *same* exercise, with a
+  fresh presentation seed, until it is answered correctly — in plain
+  sessions and practice alike.
+- **"Clear weak spots" ignores the `daily_new` pace cap** — the goal
+  keeps introducing eligible new exercises until the material runs out;
+  the session used to end after a few exercises while unintroduced ones
+  remained (the prerequisite/lesson gates still apply, and the
+  "Include new exercises" checkbox still opts out).
+- **Showing the answer marks the attempt as aided** — like a hint, the
+  rating drops one step before FSRS sees it, so peeking never schedules
+  the exercise as fully self-recalled; the feedback card and the summary
+  now say "aid used" (hint *or* revealed answer).
 - **Render baselines are Linux-only; image comparison left the pipelines** —
   the 56 `<name>-windows.png` baselines and the `Snapshots` workflow are
   gone (the Windows set had drifted since its one CI regeneration).
@@ -44,6 +61,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The Read tab's toolbar truncated on narrow windows** — the
+  "next unread: …" label squeezed against the Expand/Collapse buttons;
+  below the combined width the shortcut and the controls stack into two
+  rows instead (the same threshold pattern the Courses toolbar uses).
+- **Lesson rows clipped their action buttons on narrow windows** — the
+  Read/Close button (and the read row's unread toggle) ran past the card
+  edge; the title/id now wrap inside a width-capped column, and the tag
+  chips move to their own wrapped line (a `Frame`-based badge measures
+  its child at the *remaining* line width, so a chip landing on a
+  nearly-full line collapsed to one character per line).
+- **The Courses toolbar overlapped on narrow windows** — the Expand/Collapse
+  group (a right-to-left sub-layout, which reports no width of its own)
+  sat on top of the search field; below the combined width it drops to
+  its own right-aligned row.
 - **Literal backticks in user-facing strings** — the error banner, the
   remove-course dialog and the locked-exercise tooltip quoted ids/paths
   with backticks that rendered as stray ticks (egui's `RichText` does no

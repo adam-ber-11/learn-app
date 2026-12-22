@@ -184,6 +184,11 @@ pub struct Engine {
     /// In-session seen set for the adaptive feed (loop prevention): keys
     /// the feed already served. Cleared by [`Engine::start_practice`].
     seen: HashSet<String>,
+    /// Repeat-until-correct: the pending exercise was answered *not
+    /// quite* correct, so the next [`Engine::next`] re-serves the same
+    /// exercise (fresh presentation seed) before any queue selection.
+    /// Set by a non-correct [`Engine::submit`], consumed by `next`.
+    repeat_pending: bool,
 }
 
 /// Bookkeeping for the pending [`Engine::submit`].
@@ -192,6 +197,11 @@ struct Current {
     exercise_key: String,
     exercise: Exercise,
     seed: u64,
+    /// The presentation flags of the last serve — a repeat-until-correct
+    /// re-serve keeps them, so a weak-spot exercise still wears its badge
+    /// on the repeat.
+    early: bool,
+    weak: bool,
 }
 
 /// How a practice (adaptive-feed) session ends.
@@ -203,6 +213,10 @@ pub enum PracticeGoal {
     /// introduced exercise's predicted retrievability is at/above the
     /// recall target, or was already served this round).
     ClearWeak,
+    /// Never stop on its own: the weak-spot feed (then the filler) keeps
+    /// serving the most-likely-to-be-forgotten exercises until the user
+    /// ends the session.
+    Infinite,
 }
 
 /// One practice session's adaptive-feed configuration
@@ -242,6 +256,7 @@ impl Engine {
             session_closed: true,
             practice: None,
             seen: HashSet::new(),
+            repeat_pending: false,
             hashes: HashMap::new(),
             lesson_hashes: HashMap::new(),
         };
@@ -276,6 +291,7 @@ impl Engine {
         self.end_session()?;
         let id = Uuid::new_v4().to_string();
         self.submits = 0;
+        self.repeat_pending = false;
         self.session_closed = false;
         let course_ids: Vec<String> = self.courses.iter().map(|c| c.meta.id.clone()).collect();
         SqliteSessions::new(&self.conn).insert(&Session {
@@ -367,6 +383,7 @@ impl Engine {
     pub fn start_practice(&mut self, goal: PracticeGoal, include_new: bool) {
         self.practice = Some(PracticeConfig { goal, include_new });
         self.seen.clear();
+        self.repeat_pending = false;
     }
 
     /// The practice configuration in effect, if this engine runs practice
@@ -381,7 +398,7 @@ impl Engine {
     pub fn practice_progress(&self) -> Option<(usize, usize)> {
         match self.practice.as_ref()?.goal {
             PracticeGoal::Attempts(n) => Some((self.submits, n)),
-            PracticeGoal::ClearWeak => None,
+            PracticeGoal::ClearWeak | PracticeGoal::Infinite => None,
         }
     }
 
@@ -544,6 +561,19 @@ impl Engine {
     #[allow(clippy::should_implement_trait)] // session vocabulary, not Iterator
     pub fn next(&mut self) -> anyhow::Result<Option<NextUp>> {
         self.tick();
+        // Repeat-until-correct: a not-quite-correct answer keeps the
+        // exercise on stage — re-serve it (a fresh presentation seed,
+        // so the display shuffle differs) before any queue selection.
+        if self.repeat_pending && self.current.is_some() {
+            self.repeat_pending = false;
+            let current = self.current.as_ref().expect("just checked");
+            let course_id = current.course_id.clone();
+            let exercise = current.exercise.clone();
+            let (early, weak) = (current.early, current.weak);
+            return self
+                .serve(&course_id, &exercise, false, early, weak)
+                .map(Some);
+        }
         // Staleness was reset once at construction (`Engine::new`); the
         // per-call re-hash it used to do made a session O(n²).
         if self.practice.is_some() {
@@ -589,15 +619,16 @@ impl Engine {
     ///    is answered right.
     /// 3. **New introductions** — only with `include_new`; the prerequisite
     ///    gate and the `daily_new` cap still apply.
-    /// 4. **Filler** (N-attempts goal only) — the same ranking without
-    ///    the seen set: when the unresolved pool and new introductions
-    ///    run out, an N-exercises goal keeps feeding at high
-    ///    retrievability instead of stalling.
+    /// 4. **Filler** (Attempts / Infinite goals) — the same ranking
+    ///    without the seen set: when the unresolved pool and new
+    ///    introductions run out, a goal without natural exhaustion keeps
+    ///    feeding at high retrievability instead of stalling.
     ///
     /// [`ClearWeak`](PracticeGoal::ClearWeak) ends the session on natural
     /// exhaustion (every introduced exercise resolved);
     /// [`Attempts`](PracticeGoal::Attempts)(N) ends after N graded
-    /// attempts.
+    /// attempts; [`Infinite`](PracticeGoal::Infinite) never ends on its
+    /// own.
     fn next_practice(&mut self) -> anyhow::Result<Option<NextUp>> {
         // Goal check: an `Attempts(n)` goal ends the session once n
         // attempts are graded (`ClearWeak` ends when the pool empties).
@@ -664,8 +695,25 @@ impl Engine {
             return Ok(Some(nu));
         }
 
-        // Stage 3: new introductions (opt-in).
+        // Stage 3: new introductions (opt-in). A `ClearWeak` goal ignores
+        // the `daily_new` pace cap — the point of the mode is to keep
+        // going through the material, not to spend today's new-exercise
+        // budget (the session used to end after a few exercises while
+        // unintroduced ones remained).
         if self.practice.is_some_and(|p| p.include_new) {
+            let cfg = if matches!(
+                self.practice,
+                Some(PracticeConfig {
+                    goal: PracticeGoal::ClearWeak,
+                    ..
+                })
+            ) {
+                let mut cfg = self.config.clone();
+                cfg.daily_new = u32::MAX;
+                cfg
+            } else {
+                self.config.clone()
+            };
             for idx in 0..count {
                 let course_id = self.courses[idx].meta.id.clone();
                 let states = SqliteSrs::new(&self.conn).for_course(&course_id)?;
@@ -676,7 +724,7 @@ impl Engine {
                     &read_lessons,
                     self.now,
                     self.new_served,
-                    &self.config,
+                    &cfg,
                 );
                 if let Selection::New(ex) = selection {
                     let exercise = ex.clone();
@@ -687,15 +735,15 @@ impl Engine {
             }
         }
 
-        // Stage 4 (filler, Attempts goal only): when the unresolved pool
-        // and new introductions run out, an N-exercises goal keeps
-        // feeding at high retrievability instead of stalling. Re-ranked
-        // without the seen set, so resolved items become plain
-        // candidates.
+        // Stage 4 (filler, Attempts/Infinite goals): when the unresolved
+        // pool and new introductions run out, a goal without natural
+        // exhaustion keeps feeding at high retrievability instead of
+        // stalling. Re-ranked without the seen set, so resolved items
+        // become plain candidates.
         if matches!(
             self.practice,
             Some(PracticeConfig {
-                goal: PracticeGoal::Attempts(_),
+                goal: PracticeGoal::Attempts(_) | PracticeGoal::Infinite,
                 ..
             })
         ) {
@@ -794,6 +842,10 @@ impl Engine {
         if self.practice.is_some() && !verdict.is_correct() {
             self.seen.remove(&current.exercise_key);
         }
+        // Repeat-until-correct: the next `next()` re-serves this very
+        // exercise (fresh seed) until the answer is correct — in plain
+        // sessions and practice alike.
+        self.repeat_pending = !verdict.is_correct();
 
         let attempt = Attempt {
             id: Uuid::new_v4().to_string(),
@@ -989,6 +1041,8 @@ impl Engine {
             exercise_key: key.clone(),
             exercise: exercise.clone(),
             seed,
+            early,
+            weak,
         });
         self.graded = false;
 

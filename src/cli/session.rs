@@ -31,8 +31,8 @@ pub struct PracticeOptions {
     pub include_new: bool,
 }
 
-/// `learn session [--course ID]... [--practice [--goal N | --clear-weak]
-/// [--no-new]]` — load courses, open the DB, play.
+/// `learn session [--course ID]... [--practice [--goal N | --clear-weak |
+/// --infinite] [--no-new]]` — load courses, open the DB, play.
 ///
 /// With no `--course`, every course in the configured directory is queued;
 /// each `--course ID` narrows the queue to that course (repeatable, so one

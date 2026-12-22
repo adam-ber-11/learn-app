@@ -68,6 +68,20 @@ fn cli_parses_practice_flags() {
         }
         _ => panic!("wrong variant"),
     }
+
+    // `--infinite` alone turns on practice mode too.
+    let cli = learn_app::cli::Cli::try_parse_from(["learn", "session", "--infinite"]).unwrap();
+    match cli.command {
+        Some(learn_app::cli::Command::Session {
+            infinite,
+            clear_weak,
+            ..
+        }) => {
+            assert!(infinite);
+            assert!(!clear_weak);
+        }
+        _ => panic!("wrong variant"),
+    }
 }
 
 #[test]
@@ -376,6 +390,21 @@ fn session_goal_range_is_enforced() {
         "--goal",
         "5",
         "--clear-weak",
+    ])
+    .unwrap();
+    let err = learn_app::cli::run(cli).unwrap_err();
+    assert!(err.to_string().contains("not more than one"), "{err}");
+
+    // --clear-weak + --infinite are mutually exclusive.
+    let cli = learn_app::cli::Cli::try_parse_from([
+        "learn",
+        "--db",
+        dir.join("x.db").to_str().unwrap(),
+        "--courses",
+        dir.to_str().unwrap(),
+        "session",
+        "--clear-weak",
+        "--infinite",
     ])
     .unwrap();
     let err = learn_app::cli::run(cli).unwrap_err();
