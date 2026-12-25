@@ -22,6 +22,32 @@ use crate::app::{CycleFeedback, ExerciseUi, LearnApp, Phase, PracticeTarget, Scr
 use crate::screens::courses::{MergeDialog, RemoveDialog, RenameDialog};
 use crate::theme::ThemeId;
 
+// ---------------------------------------------------------------------------
+// one harness at a time
+// ---------------------------------------------------------------------------
+
+/// egui#8918: two kittest harnesses rendering **concurrently** on a
+/// software adapter (lavapipe on the CI runner, WARP on Windows)
+/// intermittently segfaults the test process — no Rust panic, just
+/// signal 11 near the end of the run. The issue's isolation table
+/// reproduces it with trivial harnesses (no application code) and
+/// narrows the fault to concurrent rendering through the egui test
+/// stack; its workaround — one harness at a time — is what this lock
+/// implements. (Poison-tolerant on purpose: a panicking render test
+/// must not cascade into every later test.)
+static RENDER_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Takes [`RENDER_LOCK`] for the enclosing test — the first statement of
+/// every render test. The guard is declared first, hence dropped last,
+/// so the harness is gone before the next test's harness is built.
+macro_rules! one_harness_at_a_time {
+    () => {
+        let _harness_lock = RENDER_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    };
+}
+
 /// A lessons row's "Read" button: identified by its glyph + two spaces +
 /// "Read" — the nav item carries a *different* glyph and three spaces, so
 /// the needle never matches it.
@@ -307,6 +333,7 @@ fn read_png(path: &Path) -> Result<(Vec<u8>, u32, u32), String> {
 
 #[test]
 fn renders_every_screen_in_the_default_theme() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("screens");
     seed(&courses, &db);
@@ -405,6 +432,7 @@ fn renders_every_screen_in_the_default_theme() {
 
 #[test]
 fn renders_the_alternative_themes() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("themes");
     seed(&courses, &db);
@@ -433,6 +461,7 @@ fn renders_the_alternative_themes() {
 /// scroll instead of squeezing into each other.
 #[test]
 fn renders_the_history_table_in_a_narrow_window() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("narrow");
     seed(&courses, &db);
@@ -474,6 +503,7 @@ fn renders_the_history_table_in_a_narrow_window() {
 /// shrinks to fit its card.
 #[test]
 fn renders_the_progress_page_in_a_narrow_window() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("progress-narrow");
     seed(&courses, &db);
@@ -509,6 +539,7 @@ fn renders_the_progress_page_in_a_narrow_window() {
 /// of leaving dead margin on the right.
 #[test]
 fn renders_the_progress_page_in_a_wide_window() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("progress-wide");
     seed(&courses, &db);
@@ -541,6 +572,7 @@ fn renders_the_progress_page_in_a_wide_window() {
 /// `exercise_screen`, so the screen re-asserted itself every frame.
 #[test]
 fn new_session_leaves_the_summary_screen() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("done");
     let app = app(courses, db.clone());
@@ -582,6 +614,7 @@ fn new_session_leaves_the_summary_screen() {
 /// review card carrying the "WEAK SPOT" badge + goal progress.
 #[test]
 fn renders_practice_options_and_the_early_badge() {
+    one_harness_at_a_time!();
     use learn_core::engine::session::PracticeGoal;
 
     let courses = fixture_courses();
@@ -654,6 +687,7 @@ fn renders_practice_options_and_the_early_badge() {
 /// header + explanation), plus the theme menu with its selected entry.
 #[test]
 fn renders_stacked_markdown_and_the_theme_menu() {
+    one_harness_at_a_time!();
     use egui_kittest::kittest::Queryable;
 
     let course = learn_core::loader::load_file(
@@ -715,6 +749,7 @@ fn renders_stacked_markdown_and_the_theme_menu() {
 /// session (it must not start the plain session behind the options card).
 #[test]
 fn enter_on_the_practice_n_field_focuses_start_practice() {
+    one_harness_at_a_time!();
     let db = temp_db("practice-enter");
     let app = app(fixture_courses(), db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
@@ -760,6 +795,7 @@ fn enter_on_the_practice_n_field_focuses_start_practice() {
 /// a theme/font change cannot silently reintroduce the float.)
 #[test]
 fn settings_rows_share_their_baseline() {
+    one_harness_at_a_time!();
     let db = temp_db("align");
     let app = app(fixture_courses(), db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
@@ -789,6 +825,7 @@ fn settings_rows_share_their_baseline() {
 /// screen. The seed pins the served exercise's presentation shuffles.
 #[test]
 fn renders_the_fast_cycle_result_toast() {
+    one_harness_at_a_time!();
     let course = learn_core::loader::load_file(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/math.toml"),
     )
@@ -823,6 +860,7 @@ fn renders_the_fast_cycle_result_toast() {
 /// low in the list (regression: tables clamped to ~64pt).
 #[test]
 fn renders_the_courses_tables_when_the_list_is_scrolled() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("courses-scrolled");
     seed(&courses, &db);
@@ -861,6 +899,7 @@ fn renders_the_courses_tables_when_the_list_is_scrolled() {
 /// banner disappeared and the second keystroke went nowhere.
 #[test]
 fn editing_a_field_dismisses_the_banner_without_losing_focus() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("banner");
     let app = app(courses, db.clone());
@@ -928,6 +967,7 @@ fn editing_a_field_dismisses_the_banner_without_losing_focus() {
 /// on the theme's code background.
 #[test]
 fn renders_the_export_banner_with_a_code_span() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("banner-code");
     let app = app(courses, db.clone());
@@ -960,6 +1000,7 @@ fn renders_the_export_banner_with_a_code_span() {
 /// cached connection/engine — the app runs over the restored state.
 #[test]
 fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
+    one_harness_at_a_time!();
     let dir = std::env::temp_dir().join(format!("learn_render_restore_{}", uuid::Uuid::new_v4()));
     learn_core::fs::create_dir_all(&dir).unwrap();
     let courses_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
@@ -1061,6 +1102,7 @@ fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
 /// other screen degrades gracefully instead of panicking.
 #[test]
 fn renders_with_no_courses() {
+    one_harness_at_a_time!();
     let db = temp_db("empty");
     let app = app(Vec::new(), db.clone());
     let mut harness: Harness<LearnApp> = Harness::builder()
@@ -1091,6 +1133,7 @@ fn renders_with_no_courses() {
 /// enabled state).
 #[test]
 fn picker_select_all_and_select_none_toggle_every_course() {
+    one_harness_at_a_time!();
     let courses = fixture_courses(); // math + english
     let db = temp_db("select-all");
     let app = app(courses, db.clone());
@@ -1131,6 +1174,7 @@ fn picker_select_all_and_select_none_toggle_every_course() {
 /// next line rather than getting cropped at the card edge.
 #[test]
 fn settings_rows_wrap_on_narrow_windows() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("narrow");
     seed(&courses, &db);
@@ -1153,6 +1197,7 @@ fn settings_rows_wrap_on_narrow_windows() {
 /// merge preview (colliding ids with per-collision strategies).
 #[test]
 fn renders_the_add_remove_dialogs() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("dialogs");
     seed(&courses, &db);
@@ -1208,6 +1253,7 @@ fn renders_the_add_remove_dialogs() {
 /// Read tab) and its meta row starts at the same x as a mixed card's.
 #[test]
 fn renders_the_picker_lessons_only_meta() {
+    one_harness_at_a_time!();
     let theory = learn_core::loader::load_file(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/theory.toml"),
     )
@@ -1257,6 +1303,7 @@ fn renders_the_picker_lessons_only_meta() {
 /// per-character collapse) and stay inside the window.
 #[test]
 fn renders_the_picker_meta_row_wrapping_in_a_narrow_window() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("picker-narrow");
     seed(&courses, &db);
@@ -1298,6 +1345,7 @@ fn renders_the_picker_meta_row_wrapping_in_a_narrow_window() {
 /// button jumping into the Read tab with the lesson open.
 #[test]
 fn renders_the_courses_lessons_section_and_read_jump() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("lessons");
     let app = app(courses, db.clone());
@@ -1341,6 +1389,7 @@ fn renders_the_courses_lessons_section_and_read_jump() {
 /// bottom must not re-mark on the next frame.
 #[test]
 fn renders_the_read_tab() {
+    one_harness_at_a_time!();
     let mut courses = fixture_courses();
     // A one-word lesson: it fits the reader panel without scrolling, so
     // opening it auto-marks it read (already "at" its bottom).
@@ -1477,6 +1526,7 @@ fn renders_the_read_tab() {
 /// full-window panel while the header and footer stay put.
 #[test]
 fn renders_the_read_tab_with_a_structured_lesson() {
+    one_harness_at_a_time!();
     let theory = learn_core::loader::load_file(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/theory.toml"),
     )
@@ -1518,6 +1568,7 @@ fn renders_the_read_tab_with_a_structured_lesson() {
 /// equations centre under the heading.
 #[test]
 fn renders_the_latex_showcase_read_view() {
+    one_harness_at_a_time!();
     let latex = learn_core::loader::load_file(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/latex.toml"),
     )
@@ -1558,6 +1609,7 @@ fn renders_the_latex_showcase_read_view() {
 /// Expand all / Collapse all toolbar buttons.
 #[test]
 fn renders_the_read_tab_collapse_controls() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("read-collapse");
     let app = app(courses, db.clone());
@@ -1613,6 +1665,7 @@ fn renders_the_read_tab_collapse_controls() {
 /// state and the buttons looked dead on hover / vanished on press.
 #[test]
 fn renders_hover_and_press_feedback() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("hover");
     let app = app(courses, db.clone());
@@ -1653,6 +1706,7 @@ fn renders_hover_and_press_feedback() {
 /// re-mark the lesson at its bottom).
 #[test]
 fn unmarking_a_short_lesson_sticks() {
+    one_harness_at_a_time!();
     let short = learn_core::loader::load_str(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("short.toml"),
         r#"
@@ -1735,6 +1789,7 @@ fn unmarking_a_short_lesson_sticks() {
 /// Read tab's list and the Courses tab's lessons section.
 #[test]
 fn marks_unread_from_the_row_toggle() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("row-unread");
     let app = app(courses, db.clone());
@@ -1779,6 +1834,7 @@ fn marks_unread_from_the_row_toggle() {
 /// instead of "new" — and unlocks once the lesson is read.
 #[test]
 fn renders_the_locked_status_for_unread_lesson_gates() {
+    one_harness_at_a_time!();
     let courses = fixture_courses(); // math + english
     let db = temp_db("locked");
     let app = app(courses, db.clone());
@@ -1824,6 +1880,7 @@ fn renders_the_locked_status_for_unread_lesson_gates() {
 /// nothing for an exercise session to serve (FORMAT.md §3.1).
 #[test]
 fn renders_the_lessons_only_card_without_an_exercise_button() {
+    one_harness_at_a_time!();
     let theory = learn_core::loader::load_file(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/theory.toml"),
     )
@@ -1870,6 +1927,7 @@ fn renders_the_lessons_only_card_without_an_exercise_button() {
 /// toolbar's column clear.
 #[test]
 fn renders_the_read_tab_toolbar_on_a_narrow_window() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("read-narrow");
     let app = app(courses, db.clone());
@@ -1900,6 +1958,7 @@ fn renders_the_read_tab_toolbar_on_a_narrow_window() {
 /// underneath them (the title used to run under "Mark as unread").
 #[test]
 fn renders_the_reader_header_without_overlapping_the_actions() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("read-header");
     let app = app(courses, db.clone());
@@ -1939,6 +1998,7 @@ fn renders_the_reader_header_without_overlapping_the_actions() {
 /// all-selected default — covered by every other picker test).
 #[test]
 fn picker_selection_survives_a_restart() {
+    one_harness_at_a_time!();
     let courses = fixture_courses(); // math + english
     let db = temp_db("remember-selection");
     let first = app(courses.clone(), db.clone());
@@ -1981,6 +2041,7 @@ fn picker_selection_survives_a_restart() {
 /// answer is canonical).
 #[test]
 fn show_answer_reveals_the_correct_answer() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("show-answer");
     let app = app(courses, db.clone());
@@ -2011,6 +2072,7 @@ fn show_answer_reveals_the_correct_answer() {
 /// chips rather than literal ticks.
 #[test]
 fn error_banner_wraps_long_errors() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("error-wrap");
     let app = app(courses, db.clone());
@@ -2037,6 +2099,7 @@ fn error_banner_wraps_long_errors() {
 /// inside the card.
 #[test]
 fn renders_the_toolbars_on_a_narrow_window() {
+    one_harness_at_a_time!();
     let courses = fixture_courses();
     let db = temp_db("toolbar-narrow");
     let app = app(courses.clone(), db.clone());
