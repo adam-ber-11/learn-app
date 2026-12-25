@@ -1473,50 +1473,80 @@ impl LearnApp {
                                     .size(15.0),
                             );
                         });
-                        ui.add_space(3.0);
+                        // The meta row *wraps* inside the card: a card with
+                        // enough badges (unread + tags + due counts) would
+                        // otherwise overflow the card and clip at the panel
+                        // edge — the picker's scroll area is vertical-only.
+                        // The indent wrapper keeps every wrapped line aligned
+                        // under the checkbox's title. No spacer between title
+                        // and row: the wrap scope reserves `interact_size.y`
+                        // even for a single line, whose slack supplies the
+                        // gap (a few pt of extra card height — the price of
+                        // wrapping).
                         ui.horizontal(|ui| {
                             // Align the meta row under the checkbox's title:
                             // the label starts after the checkbox square
                             // (`icon_width`) plus the atom gap
                             // (`icon_spacing`) — egui's CheckboxStyle.
                             ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
-                            // The gap between the exercise and lesson
-                            // labels is emitted only *between* them, so a
-                            // lessons-only card's meta row starts at the
-                            // same x as every other card's.
-                            let mut first = true;
-                            if !course.exercises.is_empty() {
-                                ui.weak(format!("{} exercises", course.exercises.len()));
-                                first = false;
-                            }
-                            if !course.lessons.is_empty() {
-                                if !first {
-                                    ui.add_space(6.0);
+                            ui.horizontal_wrapped(|ui| {
+                                // The gap between the exercise and lesson
+                                // labels is emitted only *between* them, so a
+                                // lessons-only card's meta row starts at the
+                                // same x as every other card's.
+                                let mut first = true;
+                                if !course.exercises.is_empty() {
+                                    ui.weak(format!("{} exercises", course.exercises.len()));
+                                    first = false;
                                 }
-                                let unread = course.lessons.len().saturating_sub(reads);
-                                let label = if unread > 0 {
-                                    format!("{} lessons · {} unread", course.lessons.len(), unread)
-                                } else {
-                                    format!("{} lessons", course.lessons.len())
-                                };
-                                ui.weak(label);
-                                if unread > 0 {
+                                if !course.lessons.is_empty() {
+                                    if !first {
+                                        ui.add_space(6.0);
+                                    }
+                                    let unread = course.lessons.len().saturating_sub(reads);
+                                    let label = if unread > 0 {
+                                        format!(
+                                            "{} lessons · {} unread",
+                                            course.lessons.len(),
+                                            unread
+                                        )
+                                    } else {
+                                        format!("{} lessons", course.lessons.len())
+                                    };
+                                    ui.weak(label);
+                                    if unread > 0 {
+                                        ui.add_space(4.0);
+                                        charts::badge_wrapped(
+                                            ui,
+                                            &format!("{unread} unread"),
+                                            p.near,
+                                            &p,
+                                        );
+                                    }
+                                }
+                                for tag in &course.meta.tags {
                                     ui.add_space(4.0);
-                                    charts::badge(ui, &format!("{unread} unread"), p.near, &p);
+                                    charts::badge_wrapped(ui, tag, p.weak_text, &p);
                                 }
-                            }
-                            for tag in &course.meta.tags {
-                                ui.add_space(4.0);
-                                charts::badge(ui, tag, p.weak_text, &p);
-                            }
-                            if due_now > 0 {
-                                ui.add_space(4.0);
-                                charts::badge(ui, &format!("{due_now} due now"), p.accent, &p);
-                            }
-                            if due_week > 0 {
-                                ui.add_space(4.0);
-                                charts::badge(ui, &format!("{due_week} due this week"), p.near, &p);
-                            }
+                                if due_now > 0 {
+                                    ui.add_space(4.0);
+                                    charts::badge_wrapped(
+                                        ui,
+                                        &format!("{due_now} due now"),
+                                        p.accent,
+                                        &p,
+                                    );
+                                }
+                                if due_week > 0 {
+                                    ui.add_space(4.0);
+                                    charts::badge_wrapped(
+                                        ui,
+                                        &format!("{due_week} due this week"),
+                                        p.near,
+                                        &p,
+                                    );
+                                }
+                            });
                         });
                     });
                     ui.add_space(8.0);

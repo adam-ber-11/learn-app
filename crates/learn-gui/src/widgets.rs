@@ -127,23 +127,20 @@ pub fn lesson_row(
         lesson_badges(ui, p, lesson);
         ui.vertical(|ui| {
             ui.set_max_width((ui.available_width() - reserve).max(80.0));
-            // Title + id wrap together (plain labels wrap inside their
-            // galley). The tag chips get their own wrapped line: a
-            // `Frame`-based widget measures its child at the *remaining*
-            // line width, so a chip landing on a nearly-full line would
-            // collapse to one character per line.
+            // Title + id + tag chips wrap together as the lesson's first
+            // line (the read/unread badge and read date sit left of it).
+            // The chips go through `badge_wrapped`: a `Frame`-based badge
+            // measures its child at the *remaining* line width, so one
+            // landing near the line's end would collapse to one character
+            // per line instead of wrapping whole.
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&lesson.title).color(p.text));
                 ui.weak(format!("· {}", lesson.lesson_id));
+                for tag in &lesson.tags {
+                    ui.add_space(2.0);
+                    super::charts::badge_wrapped(ui, tag, p.weak_text, p);
+                }
             });
-            if !lesson.tags.is_empty() {
-                ui.horizontal_wrapped(|ui| {
-                    for tag in &lesson.tags {
-                        ui.add_space(2.0);
-                        super::charts::badge(ui, tag, p.weak_text, p);
-                    }
-                });
-            }
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // Right-to-left: the action button ends up rightmost, the

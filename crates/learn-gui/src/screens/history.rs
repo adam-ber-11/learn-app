@@ -11,7 +11,35 @@ use learn_core::storage::{
 
 use super::super::app::LearnApp;
 use super::super::theme;
-use super::super::widgets::{self, table_header};
+use super::super::widgets;
+
+/// Fixed width of the Id column (header *and* data cells). The grid seeds
+/// each column's width for a row from the *previous* row's cell rects, so
+/// a column whose header is narrower than its data (a tiny "Id" label vs
+/// an 8-char uuid) collapses under the data on the first data row — the
+/// action buttons used to paint over the id there. A sized id cell (both
+/// rows) keeps the column honest; the label truncates as a safety net.
+const ID_COL_W: f32 = 68.0;
+
+/// Fixed width of the header's spare (action-button) column. An empty
+/// label measures 0 wide, so the first data row's right-to-left button
+/// cluster overflowed leftwards over the id; a sized empty header cell
+/// seeds the column with the buttons' real width instead.
+const ACTION_COL_W: f32 = 84.0;
+
+/// Upper bound for the table's vertical scroll area (header + ~10 rows).
+/// Without it a long session list grows past the panel — and the
+/// horizontal scrollbar (which sits at the scroll area's bottom) drops
+/// below the fold, hiding the Id / action columns on narrow windows.
+/// The area still shrinks to short lists (`auto_shrink`).
+const MAX_HISTORY_HEIGHT: f32 = 40.0 + 10.0 * 34.0;
+
+/// Minimum width the table's content reserves before it scrolls sideways.
+/// The Courses column truncates at 32 chars (+ "+N") and the id at 8, so
+/// this is the columns' natural width plus the action cluster's: below
+/// it the right-to-left button cluster (which needs ~110pt) would
+/// overflow leftwards over the id column instead of scrolling into view.
+const MIN_TABLE_WIDTH: f32 = 800.0;
 
 impl LearnApp {
     /// Sessions with their attempt counts — one grouped query, no per-session
@@ -80,15 +108,24 @@ impl LearnApp {
     /// - **Wide windows**: the last grid column absorbs the leftover width,
     ///   so the delete buttons right-align and the table spans the window.
     /// - **Narrow windows**: `.hscroll` lets the trailing columns be
-    ///   scrolled to instead of clipping or overlapping.
+    ///   scrolled to instead of clipping or overlapping; the content
+    ///   reserves [`MIN_TABLE_WIDTH`] so the action cluster never
+    ///   overflows leftwards over the id column.
     ///
     /// `del` collects the row action; the caller applies it after the
     /// render so the repository borrow doesn't overlap the table's.
     fn history_table(ui: &mut egui::Ui, rows: &[SessionRow], del: &mut Option<(String, bool)>) {
         egui::ScrollArea::vertical()
             .auto_shrink([false, true])
+            .max_height(MAX_HISTORY_HEIGHT)
             .hscroll(true)
             .show(ui, |ui| {
+                // Reserve the table's natural width: on narrow windows the
+                // content scrolls sideways instead of the right-to-left
+                // action cluster overflowing leftwards over the id column
+                // (see `MIN_TABLE_WIDTH`). Wide windows keep stretching the
+                // table to the panel (`available_width` wins when larger).
+                ui.set_width(MIN_TABLE_WIDTH.max(ui.available_width()));
                 egui::Grid::new("sessions-table")
                     .num_columns(9) // 7 data columns + the button column + the leading row-edge spacer
                     .spacing(widgets::TABLE_SPACING)
@@ -97,13 +134,31 @@ impl LearnApp {
                     .min_col_width(0.0)
                     .striped(true)
                     .show(ui, |ui| {
-                        table_header(
-                            ui,
-                            &[
-                                "Started", "Duration", "Courses", "Attempts", "Correct",
-                                "Accuracy", "Id", "",
-                            ],
-                        );
+                        // Hand-rolled header: the Id cell is sized like the
+                        // data cells (see `ID_COL_W`) so the first data row's
+                        // buttons clear the id column.
+                        widgets::table_row_start(ui);
+                        for header in [
+                            "Started", "Duration", "Courses", "Attempts", "Correct", "Accuracy",
+                        ] {
+                            ui.label(egui::RichText::new(header).small().weak());
+                        }
+                        // Id header cell: an empty frame of [`ID_COL_W`]
+                        // (margins around the label) so the grid seeds the
+                        // column at the data rows' id width — a bare label
+                        // would seed it at ~13pt and the first data row's
+                        // button cluster would land on top of the id.
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::symmetric(27, 0))
+                            .show(ui, |ui| {
+                                ui.label(egui::RichText::new("Id").small().weak());
+                            });
+                        // The action column's header cell: sized like the
+                        // button cluster for the same reason.
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::symmetric((ACTION_COL_W / 2.0) as i8, 0))
+                            .show(ui, |_ui| {});
+                        ui.end_row();
 
                         for row in rows {
                             let s = &row.session;
@@ -132,7 +187,26 @@ impl LearnApp {
                             ui.label(row.correct.to_string());
                             ui.label(format_pct(row.accuracy()));
                             let short: String = s.id.chars().take(8).collect();
-                            ui.weak(short);
+                            // The id cell reserves [`ID_COL_W`] in the grid
+                            // (a bare label reports only its galley, and the
+                            // grid seeds a row's cursor from the previous
+                            // row's cell rects), at the label's *natural*
+                            // height so its baseline matches the row's: the
+                            // measured remainder is allocated as slack next
+                            // to it, inside one cell-wide horizontal scope.
+                            let galley = ui.painter().layout_no_wrap(
+                                short.clone(),
+                                ui.style().text_styles[&egui::TextStyle::Small].clone(),
+                                // The galley's width is color-independent.
+                                egui::Color32::GRAY,
+                            );
+                            let slack = (ID_COL_W - galley.rect.width()).max(0.0);
+                            ui.horizontal(|ui| {
+                                ui.add(
+                                    egui::Label::new(egui::RichText::new(short).weak()).truncate(),
+                                );
+                                ui.allocate_space(egui::vec2(slack, 0.0));
+                            });
                             ui.horizontal(|ui| {
                                 // Right-aligned inside the (stretched) last
                                 // column: broom first ⇒ rightmost, then

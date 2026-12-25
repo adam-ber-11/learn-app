@@ -390,6 +390,13 @@ impl LearnApp {
                                         },
                                         &p,
                                     );
+                                    // The course's tags sit next to the
+                                    // read-count badge — the same header
+                                    // vocabulary the Courses tab uses.
+                                    for tag in &info.tags {
+                                        ui.add_space(4.0);
+                                        badge(ui, tag, p.weak_text, &p);
+                                    }
                                 });
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {

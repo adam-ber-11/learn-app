@@ -389,3 +389,26 @@ pub fn badge(ui: &mut egui::Ui, text: &str, color: Color32, p: &Palette) -> egui
         })
         .response
 }
+
+/// A badge that keeps its natural width inside a **wrapping** row.
+///
+/// [`badge`]'s `Frame` measures its child at the *remaining* line width,
+/// so a badge landing near the line's end collapses to one character per
+/// line instead of wrapping whole (see the picker's meta row). Measuring
+/// the label first and laying the badge out inside a rect of the measured
+/// size makes the wrapping layout see the badge's real width and move it
+/// to the next line when it doesn't fit.
+pub fn badge_wrapped(ui: &mut egui::Ui, text: &str, color: Color32, p: &Palette) -> egui::Response {
+    // The badge label's font: `RichText::small().strong()`.
+    let mut font_id = ui.style().text_styles[&egui::TextStyle::Small].clone();
+    font_id.family = egui::FontFamily::Name(super::theme::SEMIBOLD_FAMILY.into());
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font_id, color);
+    // The badge's margins: 6pt left/right, 2/3pt top/bottom (see `badge`).
+    let size = vec2(galley.rect.width() + 12.0, galley.rect.height() + 5.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    // Draw the badge inside the reserved rect: the child's available
+    // width equals the measured width, so the label can't collapse.
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    badge(&mut child, text, color, p);
+    response
+}

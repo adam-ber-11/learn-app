@@ -1250,6 +1250,49 @@ fn renders_the_picker_lessons_only_meta() {
     std::fs::remove_file(&db).ok();
 }
 
+/// The picker's meta row wraps inside the card on narrow windows: with
+/// enough badges (unread + tags + due counts) a single row would overflow
+/// the card and clip at the panel edge — the picker's scroll area is
+/// vertical-only. The wrapped badges keep their natural width (no
+/// per-character collapse) and stay inside the window.
+#[test]
+fn renders_the_picker_meta_row_wrapping_in_a_narrow_window() {
+    let courses = fixture_courses();
+    let db = temp_db("picker-narrow");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        // The center column ends up ~340pt: narrower than every card's
+        // meta row, so the row has to wrap.
+        .with_size(egui::vec2(560.0, 480.0))
+        .build_eframe(|_cc| app);
+
+    snapshot(&mut harness, "exercise-picker-narrow-light");
+
+    let counts = harness
+        .query_all_by_label_contains("exercises")
+        .next()
+        .expect("an exercises label")
+        .rect();
+    let due = harness
+        .query_all_by_label_contains("due now")
+        .next()
+        .expect("a due-now badge")
+        .rect();
+    assert!(
+        due.min.y > counts.max.y,
+        "the due badge did not wrap below the count labels: {due:?} vs {counts:?}"
+    );
+    assert!(
+        due.right() < 560.0 && due.left() > 0.0,
+        "the wrapped badge is clipped at the window edge: {due:?}"
+    );
+
+    std::fs::remove_file(&db).ok();
+}
+
 /// The Courses tab's lessons section (FORMAT.md §3): read/unread badges
 /// per lesson + the new Exercises section header, and the row's **Read**
 /// button jumping into the Read tab with the lesson open.
