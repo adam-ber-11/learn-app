@@ -399,31 +399,50 @@ impl LearnApp {
         let p = self.palette;
         theme::title_ui(ui, "Exercise");
         ui.add_space(2.0);
-        ui.weak("Pick one or more courses, then start a session — due reviews come first.");
-        ui.add_space(10.0);
+
+        // The header row: the subtitle on the left and — when both fit —
+        // the selection cluster (count + right-aligned "Select all" /
+        // "Select none") on the same row, the Courses toolbar's pattern.
+        // Below that threshold the subtitle keeps its row and the cluster
+        // drops beneath it; if the cluster itself doesn't fit either, the
+        // count keeps row one and the buttons drop onto their own
+        // right-aligned row (a right-to-left sub-layout reports no width
+        // of its own, so a wrapping layout can't split it —
+        // [`widgets::toolbar_fits`]).
+        const SUBTITLE: &str =
+            "Pick one or more courses, then start a session — due reviews come first.";
+        const SUBTITLE_RESERVE: f32 = 490.0;
+        const SELECTION_CLUSTER_MIN: f32 = 380.0;
 
         if self.courses.is_empty() {
+            ui.weak(SUBTITLE);
+            ui.add_space(10.0);
             ui.weak("No courses found — check the courses directory.");
             return Phase::Picking;
         }
 
-        // Selection shortcuts: a count plus right-aligned "Select all" /
-        // "Select none" buttons. Each is disabled once it has nothing left
-        // to do, so they can never fight the per-course checkboxes.
-        // The cluster's natural width overflows narrow panels, and a
-        // right-to-left sub-layout reports no width of its own — a
-        // wrapping layout can't split it. Below the threshold the count
-        // keeps row one and the buttons drop onto their own right-aligned
-        // row instead of clipping at the panel edge: the Courses toolbar's
-        // narrow-window pattern ([`widgets::toolbar_fits`]).
+        // Selection shortcuts: each button is disabled once it has nothing
+        // left to do, so the pair can never fight the per-course
+        // checkboxes.
         let count = self.selected.iter().filter(|&&b| b).count();
         let total = self.courses.len();
         let mut selection_changed = false;
-        const SELECTION_CLUSTER_MIN: f32 = 380.0;
         {
-            // The two buttons form one reusable group (both layouts place
-            // them through the right-to-left sub-layout); the count label
-            // joins it on the cluster's row.
+            // Which row of the selection cluster to render: `Header` is
+            // the subtitle's row (subtitle left, cluster right),
+            // `Cluster` a lone cluster row, and the narrow-window
+            // fallback splits the cluster into its `Count` and `Buttons`
+            // rows.
+            #[derive(Clone, Copy, PartialEq)]
+            enum Row {
+                Header,
+                Cluster,
+                Count,
+                Buttons,
+            }
+            // The two buttons form one reusable group (every row places
+            // them through a right-to-left sub-layout); the count label
+            // joins them except on the buttons' own row.
             let selection = &mut self.selected;
             let mut select_buttons = |ui: &mut egui::Ui| {
                 let all_on = count == total;
@@ -444,34 +463,35 @@ impl LearnApp {
                     selection_changed = true;
                 }
             };
-            // The horizontal wrappers bound each row's height — without
-            // them the right-to-left child's `Align::Center` would centre
-            // its content in the panel's *remaining* height.
-            let right_aligned = |ui: &mut egui::Ui| {
+            // The horizontal wrapper bounds the row's height — without it
+            // the right-to-left child's `Align::Center` would centre its
+            // content in the panel's *remaining* height.
+            let mut row = |ui: &mut egui::Ui, kind: Row| {
                 ui.horizontal(|ui| {
+                    if kind == Row::Header {
+                        ui.weak(SUBTITLE);
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(format!("{count} of {total} selected"));
+                        if kind != Row::Count {
+                            select_buttons(ui);
+                        }
+                        if kind != Row::Buttons {
+                            ui.weak(format!("{count} of {total} selected"));
+                        }
                     });
                 });
             };
-            let mut buttons_row = |ui: &mut egui::Ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        select_buttons(ui);
-                    });
-                });
-            };
-            if widgets::toolbar_fits(ui, SELECTION_CLUSTER_MIN) {
-                // One cluster, right-aligned: count left of the buttons.
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        select_buttons(ui);
-                        ui.weak(format!("{count} of {total} selected"));
-                    });
-                });
+            if widgets::toolbar_fits(ui, SUBTITLE_RESERVE + SELECTION_CLUSTER_MIN) {
+                row(ui, Row::Header); // the subtitle's row, cluster right
             } else {
-                right_aligned(ui); // the count keeps row one…
-                buttons_row(ui); // …the buttons drop to row two
+                ui.weak(SUBTITLE);
+                ui.add_space(10.0);
+                if widgets::toolbar_fits(ui, SELECTION_CLUSTER_MIN) {
+                    row(ui, Row::Cluster);
+                } else {
+                    row(ui, Row::Count); // the count keeps row one…
+                    row(ui, Row::Buttons); // …the buttons drop to row two
+                }
             }
         }
         if selection_changed {

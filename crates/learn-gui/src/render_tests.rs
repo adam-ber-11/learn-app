@@ -2119,6 +2119,12 @@ fn renders_the_picker_selection_toolbar_on_a_narrow_window() {
             .collect();
         rects.try_into().expect("count + two buttons")
     };
+    let subtitle = |h: &Harness<LearnApp>| {
+        h.query_all_by_label_contains("Pick one or more")
+            .next()
+            .expect("the picker subtitle")
+            .rect()
+    };
     snapshot(&mut harness, "exercise-picker-toolbar-narrow-light");
     let [count, none, all] = cluster(&harness);
     assert!(
@@ -2135,14 +2141,35 @@ fn renders_the_picker_selection_toolbar_on_a_narrow_window() {
         (all.right() - count.right()).abs() < 1.0,
         "the dropped rows stay right-aligned with the count: {all:?} vs {count:?}"
     );
+    // The subtitle keeps its own row above the dropped cluster.
+    let sub = subtitle(&harness);
+    assert!(
+        count.top() >= sub.bottom(),
+        "the subtitle must keep its row on a narrow window: {sub:?} vs {count:?}"
+    );
 
-    // Wide windows keep the whole cluster on one row.
+    // Wide windows put the cluster on the subtitle's row, right-aligned
+    // beside it (the Courses toolbar's pattern).
     harness.set_size(egui::vec2(1120.0, 800.0));
     harness.step();
     let [count, none, all] = cluster(&harness);
+    let sub = subtitle(&harness);
     assert!(
         (none.top() - count.top()).abs() < 4.0 && (all.top() - count.top()).abs() < 4.0,
         "the cluster must share one row on a wide window: {none:?} {all:?}"
+    );
+    assert!(
+        sub.bottom() > count.top() && sub.top() < count.bottom(),
+        "the cluster must share the subtitle's row on a wide window: \
+         {sub:?} vs {count:?}"
+    );
+    assert!(
+        count.left() >= sub.right(),
+        "the cluster must sit beside, not over, the subtitle: {count:?} vs {sub:?}"
+    );
+    assert!(
+        all.right() > 1120.0 - 20.0,
+        "the cluster stays right-aligned on a wide window: {all:?}"
     );
 
     let _ = learn_core::fs::remove_file(&db);

@@ -13,12 +13,13 @@ All notable changes to this project are documented here. The format follows
   and the card's contents scroll inside it when the window is too short
   to show all of them: the "Start practice" button stays reachable
   instead of sitting below the panel edge.
-- **The Exercise picker's selection cluster wraps on narrow windows** —
-  below the shared toolbar threshold the "N of M selected" count keeps
-  row one and the "Select all" / "Select none" buttons drop onto their
-  own right-aligned row (the Courses / Read toolbar pattern) instead of
-  clipping at the panel edge; wide windows keep the cluster on one
-  right-aligned row.
+- **The Exercise picker's selection cluster follows the toolbar
+  threshold pattern** — on wide windows it shares the subtitle's row,
+  right-aligned beside it (the Courses / Read toolbar pattern); below
+  the threshold it drops beneath the subtitle, and when even that
+  doesn't fit the "N of M selected" count keeps row one while the
+  "Select all" / "Select none" buttons drop onto their own
+  right-aligned row instead of clipping at the panel edge.
 
 ## [0.2.0] — 2026-12-25
 
