@@ -18,7 +18,16 @@ use learn_core::storage::{
 };
 
 use super::super::app::{CycleFeedback, LearnApp, PickSubmit};
+use super::super::dialogs;
 use super::super::theme;
+
+/// What a Settings export button writes — the three share the
+/// path-or-download plumbing in [`LearnApp::apply_export`].
+enum ExportKind {
+    Db,
+    Snapshot,
+    Zip,
+}
 
 impl LearnApp {
     pub(crate) fn settings_screen(&mut self, ui: &mut egui::Ui) {
@@ -30,10 +39,6 @@ impl LearnApp {
 
         let mut save = false;
         let mut save_flow = false;
-        let mut export_db_path: Option<PathBuf> = None;
-        let mut export_snapshot_path: Option<PathBuf> = None;
-        let mut export_zip_path: Option<PathBuf> = None;
-        let mut import_path: Option<PathBuf> = None;
         let mut do_reset = false;
         let mut cancel_reset = false;
 
@@ -201,11 +206,12 @@ impl LearnApp {
                     ui.weak("Back up the database alone, a JSON snapshot of progress, or everything — database, course files and a manifest.");
                     ui.add_space(10.0);
                     ui.horizontal_wrapped(|ui| {
-                        // The buttons open native file dialogs; the chosen
-                        // paths are applied after the render (below). The
-                        // last used path seeds the dialog's start directory
-                        // and file name.
-                        let (dir, name) = self.dialog_defaults("db");
+                        // The buttons open file dialogs and apply the result
+                        // in place: native resolves synchronously; on wasm
+                        // the save resolves immediately and the written bytes
+                        // render a download link (see `dialogs` /
+                        // `apply_export`). The last used path seeds the
+                        // dialog's start directory and file name.
                         if ui
                             .button(format!(
                                 "{} Export database…",
@@ -214,14 +220,14 @@ impl LearnApp {
                             .on_hover_text("Save a copy of the database (.db) — progress, history and settings")
                             .clicked()
                         {
-                            export_db_path = rfd::FileDialog::new()
-                                .set_directory(dir.as_deref().unwrap_or(Path::new(".")))
-                                .set_file_name(&name)
-                                .add_filter("Database", &["db"])
-                                .save_file();
+                            let (dir, name) = self.dialog_defaults("db");
+                            if let dialogs::Outcome::Ready(Some(target)) =
+                                dialogs::save_file(dir.as_deref(), &name, "Database", &["db"])
+                            {
+                                self.apply_export(ExportKind::Db, target);
+                            }
                         }
                         ui.add_space(6.0);
-                        let (dir, name) = self.dialog_defaults("json");
                         if ui
                             .button(format!(
                                 "{} Export snapshot…",
@@ -230,14 +236,17 @@ impl LearnApp {
                             .on_hover_text("Save a JSON snapshot of progress — learn export / learn stats --json read the same format")
                             .clicked()
                         {
-                            export_snapshot_path = rfd::FileDialog::new()
-                                .set_directory(dir.as_deref().unwrap_or(Path::new(".")))
-                                .set_file_name(&name)
-                                .add_filter("JSON", &["json"])
-                                .save_file();
+                            let (dir, name) = self.dialog_defaults("json");
+                            if let dialogs::Outcome::Ready(Some(target)) = dialogs::save_file(
+                                dir.as_deref(),
+                                &name,
+                                "JSON",
+                                &["json"],
+                            ) {
+                                self.apply_export(ExportKind::Snapshot, target);
+                            }
                         }
                         ui.add_space(6.0);
-                        let (dir, name) = self.dialog_defaults("zip");
                         if ui
                             .button(format!(
                                 "{} Export everything…",
@@ -246,25 +255,28 @@ impl LearnApp {
                             .on_hover_text("Save a zip with the database, every course file and a manifest")
                             .clicked()
                         {
-                            export_zip_path = rfd::FileDialog::new()
-                                .set_directory(dir.as_deref().unwrap_or(Path::new(".")))
-                                .set_file_name(&name)
-                                .add_filter("Zip archive", &["zip"])
-                                .save_file();
+                            let (dir, name) = self.dialog_defaults("zip");
+                            if let dialogs::Outcome::Ready(Some(target)) =
+                                dialogs::save_file(dir.as_deref(), &name, "Zip archive", &["zip"])
+                            {
+                                self.apply_export(ExportKind::Zip, target);
+                            }
                         }
                     });
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
-                        let (dir, _) = self.dialog_defaults("");
                         if ui
                             .button(format!("{} Import…", egui_phosphor::regular::DOWNLOAD_SIMPLE))
                             .on_hover_text("Restore a database (.db) or full-backup (.zip) export — or merge a JSON snapshot")
                             .clicked()
                         {
-                            import_path = rfd::FileDialog::new()
-                                .set_directory(dir.as_deref().unwrap_or(Path::new(".")))
-                                .add_filter("Learn exports", &["db", "zip", "json"])
-                                .pick_file();
+                            let (dir, _) = self.dialog_defaults("");
+                            let scratch = self.scratch_dir();
+                            match dialogs::pick_file(dir.as_deref(), &scratch) {
+                                dialogs::Outcome::Ready(Some(path)) => self.apply_import(path),
+                                dialogs::Outcome::Ready(None) => {}
+                                dialogs::Outcome::Pending(rx) => self.pending_import = Some(rx),
+                            }
                         }
                         ui.add_space(6.0);
                         // Moves to the next line beside the button on
@@ -292,6 +304,31 @@ impl LearnApp {
                             ui.weak("srs_state rows go; the attempt log and session history stay.");
                         } else if ui.button("Reset progress…").clicked() {
                             self.confirm_reset = true;
+                        }
+                        // Web build only: the database and the uploaded
+                        // course files live in browser storage — offer a
+                        // way back to a clean slate.
+                        #[cfg(target_arch = "wasm32")]
+                        {
+                            ui.add_space(6.0);
+                            if self.confirm_web_reset {
+                                if ui
+                                    .button(format!(
+                                        "{} Clear data & reload",
+                                        egui_phosphor::regular::TRASH
+                                    ))
+                                    .clicked()
+                                    && let Some(reset) = &self.web_data_reset
+                                {
+                                    reset();
+                                }
+                                if ui.button("Cancel").clicked() {
+                                    self.confirm_web_reset = false;
+                                }
+                                ui.weak("Removes the stored database and the uploaded course files.");
+                            } else if ui.button("Reset web data…").clicked() {
+                                self.confirm_web_reset = true;
+                            }
                         }
                     });
                 });
@@ -344,120 +381,6 @@ impl LearnApp {
             // Fast-cycle prefs save per change (like the theme switcher).
             if let Err(e) = self.persist_cycle_prefs() {
                 self.set_message(false, format!("{e:#}"));
-            }
-        }
-        if let Some(path) = export_db_path {
-            let path_display = path.display().to_string();
-            let result = write_database_copy(&self.db_path, &path);
-            match result {
-                Ok(()) => {
-                    self.snapshot_path = path_display.clone();
-                    self.set_message(true, format!("Exported database to `{path_display}`."));
-                }
-                Err(e) => self.set_message(false, format!("Export failed: {e:#}")),
-            }
-        }
-        if let Some(path) = export_snapshot_path {
-            let path_display = path.display().to_string();
-            let courses = self.courses.clone();
-            let result = self.with_conn(move |conn| {
-                let gathered = gather(conn, &courses, Utc::now())?;
-                write_json(&gathered.snapshot, &path)?;
-                Ok::<_, anyhow::Error>(())
-            });
-            match result {
-                Ok(()) => {
-                    self.snapshot_path = path_display.clone();
-                    self.set_message(true, format!("Exported snapshot to `{path_display}`."));
-                }
-                Err(e) => self.set_message(false, format!("Export failed: {e:#}")),
-            }
-        }
-        if let Some(path) = export_zip_path {
-            let path_display = path.display().to_string();
-            let result = write_bundle(&path, &self.db_path, &self.courses_dir, Utc::now());
-            match result {
-                Ok(report) => {
-                    self.snapshot_path = path_display.clone();
-                    self.set_message(
-                        true,
-                        format!(
-                            "Exported database + {} course file(s) to `{path_display}`.",
-                            report.courses.len()
-                        ),
-                    );
-                }
-                Err(e) => self.set_message(false, format!("Export failed: {e:#}")),
-            }
-        }
-        if let Some(path) = import_path {
-            // Dispatch on the picked file: `.db` / `.zip` restore (the app
-            // re-reads everything from disk), a JSON snapshot merges.
-            let ext = path
-                .extension()
-                .map(|e| e.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            match ext.as_str() {
-                "zip" => {
-                    let path_display = path.display().to_string();
-                    let result = restore_bundle(&path, &self.db_path, &self.courses_dir);
-                    match result {
-                        Ok(report) => {
-                            self.snapshot_path = path_display.clone();
-                            match self.reload_after_restore() {
-                                Ok(()) => self.set_message(
-                                    true,
-                                    format!(
-                                        "Restored database + {} course file(s) from `{path_display}`.",
-                                        report.courses.len()
-                                    ),
-                                ),
-                                Err(e) => {
-                                    self.set_message(false, format!("Import failed: {e:#}"))
-                                }
-                            }
-                        }
-                        Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
-                    }
-                }
-                "db" => {
-                    let path_display = path.display().to_string();
-                    let result = restore_database(&path, &self.db_path);
-                    match result {
-                        Ok(()) => {
-                            self.snapshot_path = path_display.clone();
-                            match self.reload_after_restore() {
-                                Ok(()) => self.set_message(
-                                    true,
-                                    format!("Restored database from `{path_display}`."),
-                                ),
-                                Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
-                            }
-                        }
-                        Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
-                    }
-                }
-                _ => {
-                    let result = self.with_conn(|conn| {
-                        let snapshot = read_json(&path)?;
-                        Ok(import_snapshot(conn, &snapshot)?)
-                    });
-                    match result {
-                        Ok(report) => {
-                            self.snapshot_path = path.display().to_string();
-                            self.invalidate_gathered(); // merged srs/course/lesson rows
-                            self.set_message(
-                                true,
-                                format!(
-                                    "Imported {} course(s), {} schedule row(s), \
-                                     {} lesson read(s) (merged).",
-                                    report.courses, report.srs, report.lessons
-                                ),
-                            );
-                        }
-                        Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
-                    }
-                }
             }
         }
         if do_reset {
@@ -530,7 +453,7 @@ impl LearnApp {
         let last = PathBuf::from(self.snapshot_path.trim());
         let dir = last
             .parent()
-            .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+            .filter(|p| !p.as_os_str().is_empty() && learn_core::fs::is_dir(p))
             .map(Path::to_path_buf);
         let name = last
             .file_name()
@@ -546,5 +469,133 @@ impl LearnApp {
                     .unwrap_or_else(|| format!("learn.{ext}"))
             });
         (dir, name)
+    }
+
+    /// Apply a pressed export button: write the bytes to the dialog's
+    /// target — the chosen path on native, or (wasm) a scratch file whose
+    /// bytes are then handed to rfd's writable handle, which renders the
+    /// browser's download link.
+    fn apply_export(&mut self, kind: ExportKind, target: dialogs::SaveTarget) {
+        let dest = match target.path() {
+            Some(p) => p.to_path_buf(),
+            // Wasm: the handle only carries a file name — the bytes land
+            // in the scratch dir first, and the download reads them back.
+            None => self.scratch_dir().join(target.file_name()),
+        };
+        let path_display = dest.display().to_string();
+        let result = match kind {
+            ExportKind::Db => write_database_copy(&self.db_path, &dest)
+                .map(|()| format!("Exported database to `{path_display}`.")),
+            ExportKind::Snapshot => {
+                let dest = dest.clone();
+                let courses = self.courses.clone();
+                self.with_conn(move |conn| {
+                    let gathered = gather(conn, &courses, Utc::now())?;
+                    write_json(&gathered.snapshot, &dest)?;
+                    Ok::<_, anyhow::Error>(())
+                })
+                .map(|()| format!("Exported snapshot to `{path_display}`."))
+            }
+            ExportKind::Zip => write_bundle(&dest, &self.db_path, &self.courses_dir, Utc::now())
+                .map(|report| {
+                    format!(
+                        "Exported database + {} course file(s) to `{path_display}`.",
+                        report.courses.len()
+                    )
+                }),
+        };
+        match result {
+            Ok(message) => {
+                self.snapshot_path = path_display;
+                self.set_message(true, message);
+                // Wasm: push the written bytes to the download handle —
+                // rfd shows its "click here to download" link (the handle
+                // resolves once the link is clicked or dismissed).
+                #[cfg(target_arch = "wasm32")]
+                if let Some(handle) = target.handle().cloned() {
+                    match learn_core::fs::read(&dest) {
+                        Ok(bytes) => {
+                            wasm_bindgen_futures::spawn_local(async move {
+                                let _ = handle.write(&bytes).await;
+                            });
+                        }
+                        Err(e) => self.set_message(false, format!("Export failed: {e:#}")),
+                    }
+                }
+            }
+            Err(e) => self.set_message(false, format!("Export failed: {e:#}")),
+        }
+    }
+
+    /// Apply a pressed import (Settings → Data): dispatch on the file's
+    /// extension — `.db` / `.zip` restore (the app re-reads everything
+    /// from disk), a JSON snapshot merges. On wasm the dialogs layer has
+    /// already materialized the picked blob at `path`. Also called from
+    /// the `ui()` drain when the wasm import dialog resolves.
+    pub(crate) fn apply_import(&mut self, path: PathBuf) {
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match ext.as_str() {
+            "zip" => {
+                let path_display = path.display().to_string();
+                let result = restore_bundle(&path, &self.db_path, &self.courses_dir);
+                match result {
+                    Ok(report) => {
+                        self.snapshot_path = path_display.clone();
+                        match self.reload_after_restore() {
+                            Ok(()) => self.set_message(
+                                true,
+                                format!(
+                                    "Restored database + {} course file(s) from `{path_display}`.",
+                                    report.courses.len()
+                                ),
+                            ),
+                            Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
+                        }
+                    }
+                    Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
+                }
+            }
+            "db" => {
+                let path_display = path.display().to_string();
+                let result = restore_database(&path, &self.db_path);
+                match result {
+                    Ok(()) => {
+                        self.snapshot_path = path_display.clone();
+                        match self.reload_after_restore() {
+                            Ok(()) => self.set_message(
+                                true,
+                                format!("Restored database from `{path_display}`."),
+                            ),
+                            Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
+                        }
+                    }
+                    Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
+                }
+            }
+            _ => {
+                let result = self.with_conn(|conn| {
+                    let snapshot = read_json(&path)?;
+                    Ok(import_snapshot(conn, &snapshot)?)
+                });
+                match result {
+                    Ok(report) => {
+                        self.snapshot_path = path.display().to_string();
+                        self.invalidate_gathered(); // merged srs/course/lesson rows
+                        self.set_message(
+                            true,
+                            format!(
+                                "Imported {} course(s), {} schedule row(s), \
+                                 {} lesson read(s) (merged).",
+                                report.courses, report.srs, report.lessons
+                            ),
+                        );
+                    }
+                    Err(e) => self.set_message(false, format!("Import failed: {e:#}")),
+                }
+            }
+        }
     }
 }

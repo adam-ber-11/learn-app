@@ -62,7 +62,7 @@ struct CourseFile {
 
 /// Load and type-check a single course file.
 pub fn load_file(path: &Path) -> Result<Course, LoaderError> {
-    let text = std::fs::read_to_string(path).map_err(|e| LoaderError::Io {
+    let text = crate::fs::read_to_string(path).map_err(|e| LoaderError::Io {
         path: path.display().to_string(),
         source: e,
     })?;
@@ -116,10 +116,10 @@ pub fn load_str(path: &Path, text: &str) -> Result<Course, LoaderError> {
 /// (the default courses dir does not exist until the user adds one; see
 /// `learn_core::config` and the GUI's Courses tab).
 pub fn load_dir(dir: &Path) -> Result<Vec<Course>, LoaderError> {
-    if !dir.exists() {
+    if !crate::fs::exists(dir) {
         return Ok(Vec::new());
     }
-    let entries = std::fs::read_dir(dir).map_err(|e| LoaderError::Io {
+    let entries = crate::fs::read_dir(dir).map_err(|e| LoaderError::Io {
         path: dir.display().to_string(),
         source: e,
     })?;
@@ -133,7 +133,7 @@ pub fn load_dir(dir: &Path) -> Result<Vec<Course>, LoaderError> {
             // extension case-insensitively (Windows/macOS filesystems are
             // case-insensitive — `COURSE.TOML` should load), and skip
             // dotfiles (editor backups like `.notes.toml.swp` siblings).
-            p.is_file()
+            crate::fs::is_file(p)
                 && p.extension()
                     .is_some_and(|x| x.eq_ignore_ascii_case("toml"))
                 && !p

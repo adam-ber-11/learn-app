@@ -44,6 +44,8 @@ Rules:
  │   └── src/
  │       ├── lib.rs           # config, engine, grading, hash, loader, merge, model,
  │       │                    #   parse, storage, analytics
+ │       ├── fs.rs            # platform filesystem seam: native re-exports std::fs;
+ │       │                    #   wasm gets an in-memory dir map with the same API
  │       ├── model/           # Course, Lesson, Exercise, ExerciseKind, SrsState,
  │       │   │                # LessonState, Attempt, Rating
  │       │   ├── course.rs    #   serde-tagged enum; polymorphic answers
@@ -62,10 +64,12 @@ Rules:
  │       └── parse.rs         # typed-line → UserAnswer grammar (pure; CLI front end)
  ├── crates/learn-gui/
  │   └── src/
- │       ├── lib.rs           # `run(courses, db_path, courses_dir)` — eframe::run_native wrapper
+ │       ├── lib.rs           # `run(courses, db_path, courses_dir)` — eframe::run_native wrapper (native entry; the wasm build drives `eframe::WebRunner` from learn-web)
  │       ├── app.rs           # eframe::App shell: nav, header/theme switcher,
  │       │                    #   session flow (picker / exercise / feedback / summary)
  │       ├── answer.rs        # pure display-position → UserAnswer mapping (no egui, tested)
+ │       ├── dialogs.rs       # file dialogs, one API on native (blocking rfd) and
+ │       │                    #   wasm (async + scratch files); browser-storage seam
  │       ├── widgets.rs       # per-kind input widgets
  │       ├── theme.rs         # palettes → Visuals/Style/FontDefinitions (pure, tested)
  │       ├── math.rs          # LaTeX `$…$` → latex-rust PNG → cached egui textures
@@ -73,6 +77,10 @@ Rules:
  │       ├── screens/         # dashboard, courses browser (+ add/merge/remove dialogs),
  │       │                    #   lesson reader (Read tab), history, settings
  │       └── render_tests.rs  # egui_kittest headless renders → tests/snapshots/*.png
+ ├── crates/learn-web/        # the wasm entry (Trunk): `main.rs` (canvas +
+ │   │                        #   WebRunner + persistence timer), `storage.rs`
+ │   │                        #   (localStorage: DB image + course files),
+ │   └── index.html + Trunk.toml + learn.png (favicon)
  ├── courses/                 # fixture courses (math/english/logic/theory) + docs/ specs
  └── tests/                  # root-crate tests: cli_smoke, report_tests
      (core tests live in crates/learn-core/tests/: engine/grading/storage)
@@ -82,11 +90,18 @@ The old single-binary layout's invariants are unchanged: `Engine`/`NextUp`/
 `Feedback` carry everything a UI needs, so the GUI and CLI drive the same
 session loop.
 
-The Courses tab also manages the course files: add (native file picker,
-`rfd`/xdg-portal) with rename/overwrite/merge conflict resolution, and
-remove (confirmation dialog; optionally drops the course's `srs_state`,
-`attempts`, `course_meta` and session-list entries). Merging writes
-normalized TOML back via `loader::dump` (learn-core's course→TOML writer).
+The Courses tab also manages the course files: add (file picker — `rfd`
+native dialogs / xdg-portal, the browser file input on wasm; picked blobs
+are materialized into a scratch dir so the flow below is path-based) with
+rename/overwrite/merge conflict resolution, and remove (confirmation
+dialog; optionally drops the course's `srs_state`, `attempts`,
+`course_meta` and session-list entries). Merging writes normalized TOML
+back via `loader::dump` (learn-core's course→TOML writer).
+
+The web build (`crates/learn-web`) reuses all of the above unchanged: the
+same `LearnApp`, the same fs-based course flow (on the emulated FS), and a
+storage layer that persists the checkpointed database image + the course
+files to `localStorage` (DECISIONS "Web build").
 
 ## 3. Storage (SQLite)
 

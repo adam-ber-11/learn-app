@@ -21,6 +21,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
@@ -41,6 +42,7 @@ use learn_core::storage::{Gathered, PrefsRepository as _, SqlitePrefs, gather};
 
 use super::answer::{AnswerInputs, DisplayOrder, answer_for};
 use super::charts;
+use super::dialogs;
 use super::math::{MathCache, MathImage};
 use super::screens::courses::{MergeDialog, RemoveDialog, RenameDialog};
 use super::theme::{self, Palette, ThemeId};
@@ -417,6 +419,11 @@ pub struct LearnApp {
     /// several at once; [`LearnApp::process_queue`] works through them one
     /// at a time — a conflict dialog pauses the queue until it resolves).
     pub(crate) add_queue: VecDeque<PathBuf>,
+    /// In-flight wasm file dialogs (native resolves synchronously — see
+    /// [`dialogs`]): the Courses tab's multi-pick and the Settings import
+    /// pick. `ui()` drains both every frame.
+    pub(crate) pending_add_courses: Option<Receiver<Vec<PathBuf>>>,
+    pub(crate) pending_import: Option<Receiver<Option<PathBuf>>>,
 
     // ---- Settings screen
     pub(crate) daily_new: u32,
@@ -436,6 +443,14 @@ pub struct LearnApp {
     pub(crate) snapshot_path: String,
     settings_loaded: bool,
     pub(crate) confirm_reset: bool,
+    /// Two-step confirm for the web build's "Reset web data" (Settings →
+    /// Data); wasm-only UI — the field exists only there.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) confirm_web_reset: bool,
+    /// Web-build storage seam (set by `crates/learn-web`): clears the
+    /// browser storage and reloads the page. `None` on native, where the
+    /// button is not rendered.
+    pub web_data_reset: Option<Rc<dyn Fn()>>,
     /// Status banner (top of the central panel, every screen). Shown via
     /// [`LearnApp::set_message`] / [`LearnApp::set_result`]; non-sticky
     /// banners auto-hide after `MESSAGE_TTL` and are dismissed by a tab
@@ -504,6 +519,8 @@ impl LearnApp {
             merge_dialog: None,
             remove_dialog: None,
             add_queue: VecDeque::new(),
+            pending_add_courses: None,
+            pending_import: None,
             daily_new: 10,
             mastery_streak: 2,
             desired_retention: 0.9,
@@ -513,6 +530,9 @@ impl LearnApp {
             snapshot_path: default_snapshot,
             settings_loaded: false,
             confirm_reset: false,
+            #[cfg(target_arch = "wasm32")]
+            confirm_web_reset: false,
+            web_data_reset: None,
             banner: None,
         };
         app.load_theme_pref();
@@ -634,7 +654,7 @@ impl LearnApp {
     /// list, drop the cached connection and engine, and reset the session
     /// screens so the restored state takes effect.
     pub(crate) fn reload_after_restore(&mut self) -> anyhow::Result<()> {
-        self.courses = if self.courses_dir.is_dir() {
+        self.courses = if learn_core::fs::is_dir(&self.courses_dir) {
             learn_core::loader::load_dir(&self.courses_dir)
                 .with_context(|| format!("loading courses from `{}`", self.courses_dir.display()))?
         } else {
@@ -671,7 +691,11 @@ impl LearnApp {
     /// Run `f` against the shared connection and hand back its (owned)
     /// result — the borrow ends with the call, so the result composes with
     /// reads of `self` afterwards.
-    pub(crate) fn with_conn<T>(
+    ///
+    /// `pub` as the web build's storage seam: `crates/learn-web`'s
+    /// persistence layer checkpoints through it before exporting the
+    /// database image from the in-memory VFS.
+    pub fn with_conn<T>(
         &mut self,
         f: impl FnOnce(&Connection) -> anyhow::Result<T>,
     ) -> anyhow::Result<T> {
@@ -2187,6 +2211,21 @@ impl eframe::App for LearnApp {
         self.ensure_theme(&ctx);
         let p = self.palette;
 
+        // ---- file-dialog results (wasm delivers them through channels —
+        // see `dialogs`; native dialogs resolve synchronously and never
+        // fill these slots). A pending dialog keeps the repaint loop
+        // alive so the drain runs the frame the user picks a file.
+        if let Some(paths) = dialogs::drain(&mut self.pending_add_courses) {
+            self.add_queue.extend(paths);
+            self.process_queue();
+        }
+        if let Some(Some(path)) = dialogs::drain(&mut self.pending_import) {
+            self.apply_import(path);
+        }
+        if self.pending_add_courses.is_some() || self.pending_import.is_some() {
+            ctx.request_repaint();
+        }
+
         // ---- header
         egui::Panel::top("header")
             .frame(
@@ -2461,7 +2500,7 @@ mod tests {
         );
         assert_eq!(app.best_streak as usize, app.correct);
 
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 
     // ------------------------------------------------------- fast cycle
@@ -2496,7 +2535,7 @@ mod tests {
             text.contains("next review"),
             "toast carries the schedule: {text}"
         );
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 
     /// `SkipWithoutExplanation`: the feedback card stays when the exercise
@@ -2517,7 +2556,7 @@ mod tests {
         );
         // …while an explanation-less exercise (a flashcard) still advances.
         let db1 = std::mem::take(&mut app.db_path);
-        std::fs::remove_file(&db1).ok();
+        learn_core::fs::remove_file(&db1).ok();
         let mut app = app_of("logic.toml");
         app.cycle_feedback = CycleFeedback::SkipWithoutExplanation;
         app.review_exercise("logic", "lg-006");
@@ -2530,7 +2569,7 @@ mod tests {
             matches!(phase, Phase::Exercising(_) | Phase::Done { .. }),
             "no explanation ⇒ auto-advance, got {phase:?}"
         );
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 
     /// Wrong and near-miss answers always get the full feedback screen,
@@ -2555,7 +2594,7 @@ mod tests {
             matches!(phase, Phase::Reviewing(_)),
             "wrong ⇒ feedback screen, got {phase:?}"
         );
-        std::fs::remove_file(&wrong.db_path).ok();
+        learn_core::fs::remove_file(&wrong.db_path).ok();
         // A near-miss numeric (within 2× tolerance) behaves the same.
         let mut near = app();
         near.review_exercise("math", "math-004"); // 60 ± 0.5
@@ -2568,7 +2607,7 @@ mod tests {
             matches!(phase, Phase::Reviewing(_)),
             "near-miss ⇒ feedback screen, got {phase:?}"
         );
-        std::fs::remove_file(&near.db_path).ok();
+        learn_core::fs::remove_file(&near.db_path).ok();
     }
 
     /// Submitting the current exercise drops the previous result's banner:
@@ -2594,7 +2633,7 @@ mod tests {
             app.banner.is_none(),
             "the feedback card carries this result"
         );
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 
     /// The result toast is **sticky**: a tab switch / knob edit drops plain
@@ -2620,7 +2659,7 @@ mod tests {
         assert!(!app.banner.as_ref().expect("banner").sticky);
         app.dismiss_message();
         assert!(app.banner.is_none());
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 
     /// Stickiness follows the session: the result toast survives mid-session,
@@ -2653,7 +2692,7 @@ mod tests {
         assert!(!app.banner_sticky_now(), "summary: toast times out");
         app.dismiss_message();
         assert!(app.banner.is_none());
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 
     /// The three settings round-trip through the `prefs` table (a fresh
@@ -2680,7 +2719,7 @@ mod tests {
         assert_eq!(CycleFeedback::parse("nonsense"), None);
         assert_eq!(PickSubmit::parse(""), None);
         assert_eq!(CycleFeedback::parse(" show "), Some(CycleFeedback::Show));
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 
     #[test]
@@ -2714,7 +2753,7 @@ mod tests {
         // Unknown exercise ⇒ error banner, no panic.
         app.review_exercise("math", "nope");
         assert!(app.error.as_deref().unwrap_or("").contains("not found"));
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 
     #[test]
@@ -2732,6 +2771,6 @@ mod tests {
         // Garbage pref resolves to a concrete theme (never panics).
         app.set_theme_pref(&ctx, "nonsense".to_string());
         assert!(ThemeId::ALL.contains(&app.theme));
-        std::fs::remove_file(&app.db_path).ok();
+        learn_core::fs::remove_file(&app.db_path).ok();
     }
 }

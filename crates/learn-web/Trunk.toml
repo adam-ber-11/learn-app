@@ -1,0 +1,18 @@
+# Trunk build config — `trunk serve` for local development,
+# `trunk build --release` in `.github/workflows/pages.yml`.
+#
+# The wasm C build (rusqlite's bundled SQLite) needs clang: the CI
+# runners ship it; locally it is `sudo zypper install clang` (or the
+# platform's equivalent).
+
+[build]
+target = "index.html"
+# Require Cargo.lock to be up to date (CI reproducibility; the lockfile
+# is committed).
+locked = true
+
+# Pin Binaryen's wasm-opt — trunk runs it on release builds (size +
+# speed) via the `data-wasm-opt` attribute in index.html. `version_133`
+# is the latest stable Binaryen release.
+[tools]
+wasm_opt = "version_133"

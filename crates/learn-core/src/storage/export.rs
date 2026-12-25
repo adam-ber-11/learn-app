@@ -239,10 +239,10 @@ pub fn build_snapshot(
 /// Write `snapshot` as pretty JSON to `path`, creating parent directories.
 pub fn write_json(snapshot: &Snapshot, path: &Path) -> anyhow::Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)?;
+        crate::fs::create_dir_all(parent)?;
     }
     let json = serde_json::to_string_pretty(snapshot)?;
-    std::fs::write(path, json)?;
+    crate::fs::write(path, json)?;
     Ok(())
 }
 

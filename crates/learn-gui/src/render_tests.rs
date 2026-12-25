@@ -257,9 +257,9 @@ fn snapshot(harness: &mut Harness<LearnApp>, name: &str) {
     }
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");
-    std::fs::create_dir_all(&dir).expect("snapshots dir");
+    learn_core::fs::create_dir_all(&dir).expect("snapshots dir");
     let path = dir.join(format!("{name}.png"));
-    if mode == "overwrite" || !path.exists() {
+    if mode == "overwrite" || !learn_core::fs::exists(&path) {
         img.save(&path).expect("save snapshot");
         return;
     }
@@ -288,7 +288,7 @@ fn snapshot(harness: &mut Harness<LearnApp>, name: &str) {
 
 /// Decode a committed snapshot PNG into raw RGBA bytes + dimensions.
 fn read_png(path: &Path) -> Result<(Vec<u8>, u32, u32), String> {
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let file = learn_core::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut reader = png::Decoder::new(std::io::BufReader::new(file))
         .read_info()
         .map_err(|e| e.to_string())?;
@@ -400,7 +400,7 @@ fn renders_every_screen_in_the_default_theme() {
     harness.state_mut().screen = Screen::Settings;
     snapshot(&mut harness, "settings-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 #[test]
@@ -426,7 +426,7 @@ fn renders_the_alternative_themes() {
         snapshot(&mut harness, &format!("progress-{}", id.name()));
     }
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The history table must stay usable in a small window — the columns
@@ -465,7 +465,7 @@ fn renders_the_history_table_in_a_narrow_window() {
     harness.step();
     snapshot(&mut harness, "history-tiny-scrolled");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The Progress page must stay usable in a small window: the bottom row
@@ -501,7 +501,7 @@ fn renders_the_progress_page_in_a_narrow_window() {
     harness.set_size(egui::vec2(380.0, 420.0));
     snapshot(&mut harness, "progress-tiny");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Wide window: the forecast chart's slots stretch across the full card
@@ -532,7 +532,7 @@ fn renders_the_progress_page_in_a_wide_window() {
     });
     snapshot(&mut harness, "progress-wide");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The summary screen must have a way out: "New session" returns to the
@@ -575,7 +575,7 @@ fn new_session_leaves_the_summary_screen() {
     };
     snapshot(&mut harness, "exercise-done-empty-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// M8: the practice options row on the picker, and an early (weak-spot)
@@ -645,8 +645,8 @@ fn renders_practice_options_and_the_early_badge() {
     harness.state_mut().phase = Phase::Exercising(Box::new(ExerciseUi::new(early)));
     snapshot(&mut harness, "exercise-early-badge-light");
 
-    std::fs::remove_file(&db).ok();
-    std::fs::remove_file(&db2).ok();
+    learn_core::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db2).ok();
 }
 
 /// The screens where successive markdown fragments must *stack* rather than
@@ -707,7 +707,7 @@ fn renders_stacked_markdown_and_the_theme_menu() {
     harness.step();
     snapshot(&mut harness, "theme-menu-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Study picker: Enter while the practice-n field holds focus hands the
@@ -751,7 +751,7 @@ fn enter_on_the_practice_n_field_focuses_start_practice() {
         "the second Enter starts the practice session"
     );
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Settings rows: a row's label and its option widgets share a centreline.
@@ -781,7 +781,7 @@ fn settings_rows_share_their_baseline() {
             "{label:?} centre {l:.1} vs {option:?} centre {o:.1}"
         );
     }
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Fast cycle (default `Skip`): a correct answer auto-advances — the next
@@ -814,7 +814,7 @@ fn renders_the_fast_cycle_result_toast() {
     );
     snapshot(&mut harness, "exercise-fast-cycle-toast-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The exercise tables must keep their full height even when the course
@@ -851,7 +851,7 @@ fn renders_the_courses_tables_when_the_list_is_scrolled() {
     harness.step();
     snapshot(&mut harness, "courses-scrolled-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Regression (settings banner): editing a knob dismisses the banner —
@@ -918,7 +918,7 @@ fn editing_a_field_dismisses_the_banner_without_losing_focus() {
          shift the knob's id and steal focus before the second char"
     );
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Regression (settings banner): the export message carries an inline
@@ -952,7 +952,7 @@ fn renders_the_export_banner_with_a_code_span() {
 
     snapshot(&mut harness, "settings-export-banner-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The Settings import flow (`.db` / `.zip`): after restoring a bundle,
@@ -961,14 +961,14 @@ fn renders_the_export_banner_with_a_code_span() {
 #[test]
 fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
     let dir = std::env::temp_dir().join(format!("learn_render_restore_{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
+    learn_core::fs::create_dir_all(&dir).unwrap();
     let courses_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
 
     // The live side: a seeded database + two course files.
     let live_courses_dir = dir.join("live_courses");
-    std::fs::create_dir_all(&live_courses_dir).unwrap();
+    learn_core::fs::create_dir_all(&live_courses_dir).unwrap();
     for name in ["math.toml", "english.toml"] {
-        std::fs::copy(courses_root.join(name), live_courses_dir.join(name)).unwrap();
+        learn_core::fs::copy(courses_root.join(name), live_courses_dir.join(name)).unwrap();
     }
     let db = dir.join("live.db");
     seed(&fixture_courses(), &db);
@@ -991,8 +991,8 @@ fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
             .unwrap();
     }
     let backup_courses_dir = dir.join("backup_courses");
-    std::fs::create_dir_all(&backup_courses_dir).unwrap();
-    std::fs::write(
+    learn_core::fs::create_dir_all(&backup_courses_dir).unwrap();
+    learn_core::fs::write(
         backup_courses_dir.join("beta.toml"),
         r#"
         [course]
@@ -1053,7 +1053,7 @@ fn restoring_a_bundle_then_reloading_swaps_courses_and_progress() {
     // Windows cannot delete files SQLite still holds open — the app's lazy
     // connection included.
     drop(app);
-    std::fs::remove_dir_all(&dir).unwrap();
+    learn_core::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// A fresh install has no courses yet (empty or missing courses dir): the
@@ -1083,7 +1083,7 @@ fn renders_with_no_courses() {
         snapshot(&mut harness, &format!("{name}-empty-light"));
     }
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The Exercise picker's Select all / Select none shortcuts drive the
@@ -1123,7 +1123,7 @@ fn picker_select_all_and_select_none_toggle_every_course() {
         "Select all re-selects every course"
     );
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Narrow-window regression (settings): the row layouts wrap instead of
@@ -1145,7 +1145,7 @@ fn settings_rows_wrap_on_narrow_windows() {
     harness.step();
     snapshot(&mut harness, "settings-narrow-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The Courses tab's management dialogs: the remove confirmation (records
@@ -1200,7 +1200,7 @@ fn renders_the_add_remove_dialogs() {
     harness.step();
     snapshot(&mut harness, "courses-merge-dialog-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The exercise picker's lessons-only edge case: the card shows its lesson
@@ -1247,7 +1247,7 @@ fn renders_the_picker_lessons_only_meta() {
         "the picker has no Read button"
     );
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The picker's meta row wraps inside the card on narrow windows: with
@@ -1290,7 +1290,7 @@ fn renders_the_picker_meta_row_wrapping_in_a_narrow_window() {
         "the wrapped badge is clipped at the window edge: {due:?}"
     );
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The Courses tab's lessons section (FORMAT.md §3): read/unread badges
@@ -1332,7 +1332,7 @@ fn renders_the_courses_lessons_section_and_read_jump() {
         Some(("math".to_string(), "math-lesson-1".to_string()))
     );
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The Read tab (FORMAT.md §3): the grouped lesson list with its
@@ -1469,7 +1469,7 @@ fn renders_the_read_tab() {
     );
     snapshot(&mut harness, "read-all-read-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The reading view of a structured lesson (list + heading — the theory
@@ -1509,7 +1509,7 @@ fn renders_the_read_tab_with_a_structured_lesson() {
     harness.step();
     snapshot(&mut harness, "read-lesson-theory-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The LaTeX showcase course through the Read view — the regression
@@ -1551,7 +1551,7 @@ fn renders_the_latex_showcase_read_view() {
     harness.step();
     snapshot(&mut harness, "read-latex-showcase-display-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The Read tab's list mode: per-course collapse carets plus the
@@ -1604,7 +1604,7 @@ fn renders_the_read_tab_collapse_controls() {
     );
     snapshot(&mut harness, "read-card-collapsed-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Hover + press feedback: the button's frame changes under the pointer
@@ -1643,7 +1643,7 @@ fn renders_hover_and_press_feedback() {
     snapshot(&mut harness, "courses-press-light");
     press(&mut harness, false);
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Unmarking a *short* lesson (one that fits the reader panel) must stick:
@@ -1727,7 +1727,7 @@ fn unmarking_a_short_lesson_sticks() {
     harness.step();
     assert_eq!(row_count(), 1, "manual re-mark works");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// A read row's direct unread toggle (the counter-clockwise arrow) marks
@@ -1771,7 +1771,7 @@ fn marks_unread_from_the_row_toggle() {
     harness.step();
     assert_eq!(count(), 0, "the row toggle unmarks without opening");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The exercise table's **locked** status: an exercise whose prerequisite
@@ -1817,7 +1817,7 @@ fn renders_the_locked_status_for_unread_lesson_gates() {
     );
 
     snapshot(&mut harness, "courses-locked-light");
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// A lessons-only course's card carries no Exercise button — there is
@@ -1861,7 +1861,7 @@ fn renders_the_lessons_only_card_without_an_exercise_button() {
     );
     snapshot(&mut harness, "courses-lessons-only-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Narrow-window regression (Read tab): the continue-reading shortcut and
@@ -1892,7 +1892,7 @@ fn renders_the_read_tab_toolbar_on_a_narrow_window() {
     }
     snapshot(&mut harness, "read-tab-narrow-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Reader header regression: a long lesson title's column is width-capped,
@@ -1930,7 +1930,7 @@ fn renders_the_reader_header_without_overlapping_the_actions() {
     }
     snapshot(&mut harness, "read-header-narrow-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The Exercise picker remembers its checked courses across restarts: the
@@ -1973,7 +1973,7 @@ fn picker_selection_survives_a_restart() {
         "the selection is remembered"
     );
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// The exercise card's "Show answer" aid: reveals the canonical answer
@@ -2002,7 +2002,7 @@ fn show_answer_reveals_the_correct_answer() {
     harness.get_by_label_contains("answer:");
     snapshot(&mut harness, "exercise-answer-revealed-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Narrow-window regression (error banner): a long error — like the loader's,
@@ -2028,7 +2028,7 @@ fn error_banner_wraps_long_errors() {
     );
     snapshot(&mut harness, "error-banner-narrow-light");
 
-    std::fs::remove_file(&db).ok();
+    learn_core::fs::remove_file(&db).ok();
 }
 
 /// Narrow-window regression (the 745px bug reports): the Courses toolbar's
@@ -2051,5 +2051,5 @@ fn renders_the_toolbars_on_a_narrow_window() {
     harness.state_mut().screen = Screen::Read;
     harness.step();
     snapshot(&mut harness, "read-toolbar-narrow-light");
-    let _ = std::fs::remove_file(&db);
+    let _ = learn_core::fs::remove_file(&db);
 }

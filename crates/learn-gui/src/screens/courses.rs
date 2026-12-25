@@ -2,7 +2,7 @@
 //! the course files, inspect per-exercise progress (status badges, due
 //! dates, recent attempts), jump straight into one exercise
 //! ([`Engine::study`](learn_core::engine::session::Engine::study)) and
-//! manage the course files themselves — add (native file picker, with
+//! manage the course files themselves — add (file picker, with
 //! name/id conflict resolution and merge preview), remove (confirmation
 //! dialog, optional database-record cleanup).
 
@@ -29,6 +29,7 @@ use learn_core::storage::{
 
 use super::super::app::{LearnApp, Screen, ScreenAction};
 use super::super::charts::{attempt_strip, badge};
+use super::super::dialogs;
 use super::super::theme;
 use super::super::widgets::{self, table_header};
 
@@ -148,7 +149,7 @@ pub(crate) fn suggest_name(dir: &Path, name: &str) -> String {
     let mut n = 2;
     loop {
         let candidate = format!("{stem}-{n}.toml");
-        if !dir.join(&candidate).exists() {
+        if !learn_core::fs::exists(&dir.join(&candidate)) {
             return candidate;
         }
         n += 1;
@@ -175,7 +176,7 @@ pub(crate) fn validate_new_name(dir: &Path, name: &str) -> Result<(), NameIssue>
     if name.contains('/') || name.contains('\\') {
         return Err(NameIssue::Separator);
     }
-    if dir.join(name).exists() {
+    if learn_core::fs::exists(&dir.join(name)) {
         return Err(NameIssue::Taken);
     }
     Ok(())
@@ -193,7 +194,7 @@ pub(crate) fn final_name(name: &str) -> String {
 
 /// Canonicalize, falling back to the path itself (missing files).
 fn canon(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    learn_core::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 /// "N exercises · M lessons" — the content summary of a merged/replaced
@@ -673,20 +674,36 @@ impl LearnApp {
 // ---------------------------------------------------------------------------
 
 impl LearnApp {
-    /// Toolbar "Add course": native file picker (multi-select) → each
-    /// picked file goes through [`process_picked`], one at a time — a
-    /// conflict dialog pauses the queue until the user resolves it. The
-    /// picker blocks the frame until it closes.
+    /// Toolbar "Add course": file picker (multi-select) → each picked
+    /// file goes through [`process_picked`], one at a time — a conflict
+    /// dialog pauses the queue until the user resolves it. Native blocks
+    /// the frame until the dialog closes; wasm delivers the picks through
+    /// [`pending_add_courses`](LearnApp::pending_add_courses), drained by
+    /// `ui()`.
     pub(crate) fn pick_and_add(&mut self) {
-        let Some(picked) = rfd::FileDialog::new()
-            .add_filter("Course", &["toml"])
-            .set_directory(&self.courses_dir)
-            .pick_files()
-        else {
-            return; // cancelled
-        };
-        self.add_queue.extend(picked);
-        self.process_queue();
+        let scratch = self.scratch_dir();
+        match dialogs::pick_files(&self.courses_dir, &scratch) {
+            dialogs::Outcome::Ready(picked) => {
+                self.add_queue.extend(picked);
+                self.process_queue();
+            }
+            dialogs::Outcome::Pending(rx) => {
+                self.pending_add_courses = Some(rx);
+            }
+        }
+    }
+
+    /// The scratch directory picked web files are materialized into
+    /// (outside `courses_dir`, so the browser-storage sync layer never
+    /// sees them). Created on demand.
+    pub(crate) fn scratch_dir(&self) -> PathBuf {
+        let scratch = self
+            .courses_dir
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("scratch");
+        learn_core::fs::create_dir_all(&scratch).ok();
+        scratch
     }
 
     /// Work through the add queue: one file per step, stopping while a
@@ -765,7 +782,8 @@ impl LearnApp {
 
         // 4. The file name is taken ⇒ rename dialog (live validity check).
         let file_name = picked.file_name().and_then(|n| n.to_str());
-        if let Some(name) = file_name.filter(|n| self.courses_dir.join(n).exists()) {
+        if let Some(name) = file_name.filter(|n| learn_core::fs::exists(&self.courses_dir.join(n)))
+        {
             let target = suggest_name(&self.courses_dir, name);
             self.rename_dialog = Some(RenameDialog {
                 picked: picked.to_path_buf(),
@@ -782,10 +800,10 @@ impl LearnApp {
     /// Copy the picked file into the courses dir under `file_name` and
     /// load the copy (its `source` then points inside the dir).
     fn copy_and_add(&mut self, picked: &Path, file_name: &str) -> anyhow::Result<()> {
-        std::fs::create_dir_all(&self.courses_dir)
+        learn_core::fs::create_dir_all(&self.courses_dir)
             .with_context(|| format!("creating `{}`", self.courses_dir.display()))?;
         let dest = self.courses_dir.join(file_name);
-        std::fs::copy(picked, &dest)
+        learn_core::fs::copy(picked, &dest)
             .with_context(|| format!("copying into `{}`", dest.display()))?;
         let course = loader::load_file(&dest)?;
         let title = course.meta.title.clone();
@@ -798,7 +816,7 @@ impl LearnApp {
     /// Copy the picked file over `dest` and reload whichever loaded course
     /// owned that file (its id may change — the file's content defines it).
     fn overwrite_and_reload(&mut self, picked: &Path, dest: PathBuf) -> anyhow::Result<()> {
-        std::fs::copy(picked, &dest)
+        learn_core::fs::copy(picked, &dest)
             .with_context(|| format!("copying into `{}`", dest.display()))?;
         let fresh = loader::load_file(&dest)?;
         let title = fresh.meta.title.clone();
@@ -875,7 +893,7 @@ impl LearnApp {
             .map(canon)
             .is_some_and(|p| p == canon(&self.courses_dir));
         if in_dir && canon(picked) != canon(dest) {
-            std::fs::remove_file(picked).ok();
+            learn_core::fs::remove_file(picked).ok();
         }
     }
 
@@ -899,7 +917,7 @@ impl LearnApp {
             .source
             .clone()
             .context("the loaded course has no file")?;
-        std::fs::write(&dest, loader::dump(&merged))
+        learn_core::fs::write(&dest, loader::dump(&merged))
             .with_context(|| format!("writing `{}`", dest.display()))?;
         let fresh = loader::load_file(&dest)?;
         let title = fresh.meta.title.clone();
@@ -924,7 +942,7 @@ impl LearnApp {
             .source
             .clone()
             .context("the loaded course has no file")?;
-        std::fs::copy(&d.picked, &dest)
+        learn_core::fs::copy(&d.picked, &dest)
             .with_context(|| format!("copying into `{}`", dest.display()))?;
         let fresh = loader::load_file(&dest)?;
         let title = fresh.meta.title.clone();
@@ -950,7 +968,7 @@ impl LearnApp {
         // The file goes first — a missing file is not fatal (the course
         // still leaves the list).
         if let Some(src) = &course.source {
-            match std::fs::remove_file(src) {
+            match learn_core::fs::remove_file(src) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => {
@@ -1661,23 +1679,23 @@ mod tests {
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("learn_courses_{tag}_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        learn_core::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     #[test]
     fn suggest_name_finds_a_free_stem() {
         let dir = temp_dir("suggest");
-        std::fs::write(dir.join("course.toml"), "").unwrap();
-        std::fs::write(dir.join("course-2.toml"), "").unwrap();
+        learn_core::fs::write(dir.join("course.toml"), "").unwrap();
+        learn_core::fs::write(dir.join("course-2.toml"), "").unwrap();
         assert_eq!(suggest_name(&dir, "course.toml"), "course-3.toml");
-        std::fs::remove_dir_all(&dir).ok();
+        learn_core::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn validate_new_name_rejects_empty_separator_and_taken() {
         let dir = temp_dir("validate");
-        std::fs::write(dir.join("taken.toml"), "").unwrap();
+        learn_core::fs::write(dir.join("taken.toml"), "").unwrap();
         assert_eq!(validate_new_name(&dir, "   "), Err(NameIssue::Empty));
         assert_eq!(
             validate_new_name(&dir, "a/b.toml"),
@@ -1689,7 +1707,7 @@ mod tests {
         );
         assert_eq!(validate_new_name(&dir, "taken.toml"), Err(NameIssue::Taken));
         assert_eq!(validate_new_name(&dir, "free.toml"), Ok(()));
-        std::fs::remove_dir_all(&dir).ok();
+        learn_core::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
@@ -1707,7 +1725,7 @@ mod tests {
         let db = temp_dir("add-db").join("learn.db");
         let mut app = LearnApp::new(Vec::new(), db.clone(), dir.clone());
         let external = temp_dir("add-src").join("english.toml");
-        std::fs::copy(fixture("english.toml"), &external).unwrap();
+        learn_core::fs::copy(fixture("english.toml"), &external).unwrap();
 
         app.process_picked(&external).unwrap();
 
@@ -1716,10 +1734,13 @@ mod tests {
         assert_eq!(app.courses[0].source, Some(dir.join("english.toml")));
         assert_eq!(app.selected, [true]);
         assert!(app.banner.is_some(), "success banner");
-        assert!(dir.join("english.toml").exists(), "the copy landed");
+        assert!(
+            learn_core::fs::exists(&dir.join("english.toml")),
+            "the copy landed"
+        );
 
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::remove_file(&db).ok();
+        learn_core::fs::remove_dir_all(&dir).ok();
+        learn_core::fs::remove_file(&db).ok();
     }
 
     /// Name conflict (different id) → the rename dialog opens with a free
@@ -1727,14 +1748,14 @@ mod tests {
     #[test]
     fn process_picked_opens_the_rename_dialog_on_name_conflict() {
         let dir = temp_dir("conflict");
-        std::fs::copy(fixture("math.toml"), dir.join("math.toml")).unwrap();
+        learn_core::fs::copy(fixture("math.toml"), dir.join("math.toml")).unwrap();
         let math = loader::load_file(&dir.join("math.toml")).unwrap();
         let db = temp_dir("conflict-db").join("learn.db");
         let mut app = LearnApp::new(vec![math], db.clone(), dir.clone());
 
         // An external file *named* math.toml but with the english id.
         let external = temp_dir("conflict-src").join("math.toml");
-        std::fs::copy(fixture("english.toml"), &external).unwrap();
+        learn_core::fs::copy(fixture("english.toml"), &external).unwrap();
 
         app.process_picked(&external).unwrap();
 
@@ -1742,8 +1763,8 @@ mod tests {
         assert_eq!(dialog.target, "math-2.toml");
         assert!(app.courses.len() == 1, "nothing added yet");
 
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::remove_file(&db).ok();
+        learn_core::fs::remove_dir_all(&dir).ok();
+        learn_core::fs::remove_file(&db).ok();
     }
 
     /// Id conflict → the merge dialog opens; merging writes the merged
@@ -1752,7 +1773,7 @@ mod tests {
     fn merge_flow_writes_the_merged_course_back() {
         let dir = temp_dir("merge");
         let base_src = dir.join("math.toml");
-        std::fs::copy(fixture("math.toml"), &base_src).unwrap();
+        learn_core::fs::copy(fixture("math.toml"), &base_src).unwrap();
         let base = loader::load_file(&base_src).unwrap();
         let db = temp_dir("merge-db").join("learn.db");
         let mut app = LearnApp::new(vec![base], db.clone(), dir.clone());
@@ -1762,7 +1783,7 @@ mod tests {
         incoming.meta.id = "math".into();
         incoming.exercises[0].id = "math-001".into();
         let external = temp_dir("merge-src").join("incoming.toml");
-        std::fs::copy(fixture("english.toml"), &external).unwrap();
+        learn_core::fs::copy(fixture("english.toml"), &external).unwrap();
 
         let dialog = MergeDialog {
             picked: external.clone(),
@@ -1787,13 +1808,13 @@ mod tests {
             "Rename keeps the base exercise"
         );
         // The picked file lived outside the dir ⇒ it survives.
-        assert!(external.exists());
+        assert!(learn_core::fs::exists(&external));
         // The app's in-memory course was replaced in place.
         assert_eq!(app.courses.len(), 1);
         assert_eq!(app.courses[0].exercises.len(), 13);
 
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::remove_file(&db).ok();
+        learn_core::fs::remove_dir_all(&dir).ok();
+        learn_core::fs::remove_file(&db).ok();
     }
 
     /// Multi-select: several picked files all land in the courses dir,
@@ -1807,8 +1828,8 @@ mod tests {
         let src = temp_dir("queue-src");
         let math = src.join("math.toml");
         let english = src.join("english.toml");
-        std::fs::copy(fixture("math.toml"), &math).unwrap();
-        std::fs::copy(fixture("english.toml"), &english).unwrap();
+        learn_core::fs::copy(fixture("math.toml"), &math).unwrap();
+        learn_core::fs::copy(fixture("english.toml"), &english).unwrap();
 
         // Queue in the *reverse* file-name order on purpose.
         app.add_queue.extend([math, english]);
@@ -1816,13 +1837,13 @@ mod tests {
 
         let ids: Vec<&str> = app.courses.iter().map(|c| c.meta.id.as_str()).collect();
         assert_eq!(ids, ["english", "math"], "inserted in load_dir order");
-        assert!(dir.join("english.toml").exists());
-        assert!(dir.join("math.toml").exists());
+        assert!(learn_core::fs::exists(&dir.join("english.toml")));
+        assert!(learn_core::fs::exists(&dir.join("math.toml")));
         assert_eq!(app.selected, [true, true]);
         assert!(app.add_queue.is_empty());
 
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::remove_file(&db).ok();
+        learn_core::fs::remove_dir_all(&dir).ok();
+        learn_core::fs::remove_file(&db).ok();
     }
 
     /// A conflict dialog pauses the queue; resolving it resumes with the
@@ -1830,17 +1851,17 @@ mod tests {
     #[test]
     fn add_queue_pauses_on_conflict_and_resumes() {
         let dir = temp_dir("queue2");
-        std::fs::copy(fixture("math.toml"), dir.join("math.toml")).unwrap();
+        learn_core::fs::copy(fixture("math.toml"), dir.join("math.toml")).unwrap();
         let math = loader::load_file(&dir.join("math.toml")).unwrap();
         let db = temp_dir("queue2-db").join("learn.db");
         let mut app = LearnApp::new(vec![math], db.clone(), dir.clone());
         let src = temp_dir("queue2-src");
         // File 1: named like the loaded course's file (rename dialog).
         let a = src.join("math.toml");
-        std::fs::copy(fixture("english.toml"), &a).unwrap();
+        learn_core::fs::copy(fixture("english.toml"), &a).unwrap();
         // File 2: plain copy-in — waits behind file 1's dialog.
         let b = src.join("logic.toml");
-        std::fs::copy(fixture("logic.toml"), &b).unwrap();
+        learn_core::fs::copy(fixture("logic.toml"), &b).unwrap();
         app.add_queue.extend([a.clone(), b.clone()]);
         app.process_queue();
 
@@ -1859,15 +1880,15 @@ mod tests {
         assert_eq!(ids, ["logic", "english", "math"], "sorted by file name");
         assert!(app.add_queue.is_empty());
 
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::remove_file(&db).ok();
+        learn_core::fs::remove_dir_all(&dir).ok();
+        learn_core::fs::remove_file(&db).ok();
     }
 
     /// Remove flow: file + records go, the course leaves the list.
     #[test]
     fn remove_flow_deletes_file_and_records() {
         let dir = temp_dir("remove");
-        std::fs::copy(fixture("math.toml"), dir.join("math.toml")).unwrap();
+        learn_core::fs::copy(fixture("math.toml"), dir.join("math.toml")).unwrap();
         let math = loader::load_file(&dir.join("math.toml")).unwrap();
         let db = temp_dir("remove-db").join("learn.db");
         let mut app = LearnApp::new(vec![math], db.clone(), dir.clone());
@@ -1884,14 +1905,17 @@ mod tests {
         app.remove_course(&dialog).unwrap();
 
         assert!(app.courses.is_empty());
-        assert!(!dir.join("math.toml").exists(), "the file went");
+        assert!(
+            !learn_core::fs::exists(&dir.join("math.toml")),
+            "the file went"
+        );
         assert!(
             app.with_conn(|conn| Ok(SqliteCourseMeta::new(conn).get("math")?))
                 .unwrap()
                 .is_none()
         );
 
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::remove_file(&db).ok();
+        learn_core::fs::remove_dir_all(&dir).ok();
+        learn_core::fs::remove_file(&db).ok();
     }
 }

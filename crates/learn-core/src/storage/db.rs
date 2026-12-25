@@ -104,7 +104,7 @@ fn apply_pragmas(conn: &Connection) -> rusqlite::Result<()> {
 /// set the busy timeout / WAL pragmas and run all pending migrations.
 pub fn open(path: &Path) -> Result<Connection> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)?;
+        crate::fs::create_dir_all(parent)?;
     }
     let mut conn = Connection::open(path).map_err(|source| StorageError::Open {
         path: path.display().to_string(),
@@ -315,7 +315,7 @@ mod tests {
     #[test]
     fn v1_database_upgrades_through_every_step() {
         let dir = std::env::temp_dir().join(format!("learn_v1_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("old.db");
         {
             // Hand-build a v1-era database: initial schema + one SM-2 row.
@@ -401,7 +401,7 @@ mod tests {
 
         // Windows cannot delete files SQLite still holds open.
         drop(conn);
-        std::fs::remove_dir_all(&dir).unwrap();
+        crate::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A database from a *newer* build (unknown `user_version`) is refused
@@ -427,7 +427,7 @@ mod tests {
     #[test]
     fn two_connections_on_one_file_see_each_other() {
         let dir = std::env::temp_dir().join(format!("learn_busy_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("shared.db");
         let a = open(&db).unwrap();
         let b = open(&db).unwrap();
@@ -440,6 +440,6 @@ mod tests {
         // Windows cannot delete files SQLite still holds open.
         drop(a);
         drop(b);
-        std::fs::remove_dir_all(&dir).unwrap();
+        crate::fs::remove_dir_all(&dir).unwrap();
     }
 }

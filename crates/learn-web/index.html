@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>learn — study sessions</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="learn — guided study sessions: TOML courses, FSRS spaced repetition, adaptive exercise selection. Runs entirely in your browser." />
+    <link data-trunk rel="icon" href="learn.png" />
+    <!-- The rust pipeline: `data-wasm-opt="z"` runs Binaryen's wasm-opt
+         at the size-optimization level on `trunk build --release` (the
+         tool version is pinned in Trunk.toml's [tools]). -->
+    <link data-trunk rel="rust" data-wasm-opt="z" />
+    <style>
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            overflow: hidden;
+            /* Matches the app's light palette while the wasm loads. */
+            background: #f5f2ec;
+        }
+        canvas {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            outline: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="learn_canvas" tabindex="0"></canvas>
+    <script>
+        // Debug aids: `?debug` paints a parse-time marker; any load-time
+        // failure paints its stack on the page (the headless render checks
+        // read them off a screenshot).
+        if (location.search.includes("debug")) {
+            document.body.insertAdjacentHTML(
+                "beforeend",
+                '<pre style="position:fixed;inset:0;margin:0;padding:8px;font:14px monospace">inline js: ok</pre>',
+            );
+        }
+        window.addEventListener("error", (e) => {
+            const pre = document.createElement("pre");
+            pre.style.cssText = "position:fixed;inset:0;margin:0;padding:8px;font:12px monospace;white-space:pre-wrap";
+            pre.textContent = String(e.error?.stack ?? e.message ?? e);
+            document.body.appendChild(pre);
+        });
+        window.addEventListener("unhandledrejection", (e) => {
+            const pre = document.createElement("pre");
+            pre.style.cssText = "position:fixed;inset:0;margin:0;padding:8px;font:12px monospace;white-space:pre-wrap";
+            pre.textContent = "rejection: " + String(e.reason?.stack ?? e.reason);
+            document.body.appendChild(pre);
+        });
+    </script>
+</body>
+</html>

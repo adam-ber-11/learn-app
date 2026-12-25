@@ -1,0 +1,36 @@
+[package]
+name = "learn-web"
+version = "0.1.1"
+edition = "2024"
+rust-version = "1.88"
+description = "WebAssembly entry for learn_app: browser storage + the Trunk-served GUI"
+license = "MIT"
+repository = "https://github.com/adam-ber-11/learn-app"
+keywords = ["study", "spaced-repetition", "fsrs", "wasm"]
+categories = ["education", "wasm"]
+publish = false
+
+# The web build is deployed by `.github/workflows/pages.yml` (Trunk →
+# GitHub Pages on `v*` tags). It is never published as a crate.
+#
+# Every dependency is wasm-target-gated: the native workspace build
+# compiles an empty `main` (see `src/main.rs`).
+#
+# `rusqlite`'s wasm path (sqlite-wasm-rs) needs its C build through
+# clang — the CI runners ship it; local `trunk serve` needs it
+# installed. The `wasm-bindgen` feature supplies sqlite-wasm-rs's four
+# host hooks (sleep / clock / random / tz offset) from JS instead of C.
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+anyhow.workspace = true
+base64.workspace = true
+eframe.workspace = true
+js-sys.workspace = true
+learn-core.workspace = true
+learn-gui.workspace = true
+rusqlite = { workspace = true, features = ["wasm-bindgen"] }
+rsqlite-vfs.workspace = true
+sha2.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys.workspace = true

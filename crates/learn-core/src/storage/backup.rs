@@ -133,15 +133,15 @@ pub fn write_bundle(
     // copy in the temp dir, then stream it into the zip.
     let staged = std::env::temp_dir().join(format!("learn_bundle_{}.db", uuid::Uuid::new_v4()));
     write_database_copy(db, &staged)?;
-    let db_bytes = std::fs::read(&staged)
+    let db_bytes = crate::fs::read(&staged)
         .with_context(|| format!("reading the staged database `{}`", staged.display()))?;
-    let _ = std::fs::remove_file(&staged);
+    let _ = crate::fs::remove_file(&staged);
 
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .last_modified_time(zip_stamp(now));
     let mut writer = ZipWriter::new(
-        std::fs::File::create(zip_path)
+        crate::fs::File::create(zip_path)
             .with_context(|| format!("creating `{}`", zip_path.display()))?,
     );
 
@@ -164,7 +164,7 @@ pub fn write_bundle(
             .start_file(format!("{BUNDLE_COURSES_DIR}/{name}"), options)
             .with_context(|| format!("starting the course entry `{name}`"))?;
         writer
-            .write_all(&std::fs::read(path).with_context(|| format!("reading `{name}`"))?)
+            .write_all(&crate::fs::read(path).with_context(|| format!("reading `{name}`"))?)
             .with_context(|| format!("writing the course entry `{name}`"))?;
     }
 
@@ -190,7 +190,7 @@ pub fn restore_bundle(
     db_dest: &Path,
     courses_dir: &Path,
 ) -> Result<RestoreReport> {
-    let file = std::fs::File::open(zip_path)
+    let file = crate::fs::File::open(zip_path)
         .with_context(|| format!("opening the bundle `{}`", zip_path.display()))?;
     let mut archive = ZipArchive::new(file)
         .with_context(|| format!("reading the bundle `{}`", zip_path.display()))?;
@@ -240,15 +240,15 @@ pub fn restore_bundle(
         entry
             .read_to_end(&mut buf)
             .with_context(|| format!("reading `{BUNDLE_DB}`"))?;
-        std::fs::write(&staged, buf)
+        crate::fs::write(&staged, buf)
             .with_context(|| format!("staging the database `{}`", staged.display()))?;
     }
     restore_database(&staged, db_dest)?;
-    let _ = std::fs::remove_file(&staged);
+    let _ = crate::fs::remove_file(&staged);
 
     let mut written = Vec::new();
     if !course_names.is_empty() {
-        std::fs::create_dir_all(courses_dir)
+        crate::fs::create_dir_all(courses_dir)
             .with_context(|| format!("creating `{}`", courses_dir.display()))?;
         for name in &course_names {
             let mut entry = archive
@@ -259,7 +259,8 @@ pub fn restore_bundle(
                 .read_to_end(&mut buf)
                 .with_context(|| format!("reading `{prefix}{name}`"))?;
             let dest = courses_dir.join(name);
-            std::fs::write(&dest, &buf).with_context(|| format!("writing `{}`", dest.display()))?;
+            crate::fs::write(&dest, &buf)
+                .with_context(|| format!("writing `{}`", dest.display()))?;
             // A corrupt course in the bundle should fail the restore, not
             // surface as a missing course at the next `load_dir`.
             crate::loader::load_file(&dest)
@@ -279,12 +280,12 @@ pub fn restore_bundle(
 /// directory yields an empty list (the bundle still carries the database).
 fn list_course_files(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
     let mut files = Vec::new();
-    if dir.is_dir() {
-        for entry in std::fs::read_dir(dir)
+    if crate::fs::is_dir(dir) {
+        for entry in crate::fs::read_dir(dir)
             .with_context(|| format!("reading the courses directory `{}`", dir.display()))?
         {
             let path = entry?.path();
-            if !path.is_file() {
+            if !crate::fs::is_file(&path) {
                 continue;
             }
             let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
@@ -311,7 +312,7 @@ fn zip_stamp(now: DateTime<Utc>) -> zip::DateTime {
 
 fn ensure_parent(path: &Path) -> Result<()> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)
+        crate::fs::create_dir_all(parent)
             .with_context(|| format!("creating `{}`", parent.display()))?;
     }
     Ok(())
@@ -320,7 +321,7 @@ fn ensure_parent(path: &Path) -> Result<()> {
 /// The backup/restore API would silently *create* a missing source; fail
 /// with a clear error instead.
 fn require_file(path: &Path) -> Result<()> {
-    if path.is_file() {
+    if crate::fs::is_file(path) {
         Ok(())
     } else {
         bail!("`{}` does not exist", path.display());
@@ -334,27 +335,27 @@ mod tests {
     #[test]
     fn require_file_reports_missing_sources() {
         let dir = std::env::temp_dir().join(format!("learn_backup_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::fs::create_dir_all(&dir).unwrap();
         let missing = dir.join("nope.db");
         let err = require_file(&missing).unwrap_err();
         assert!(err.to_string().contains("does not exist"), "{err}");
-        std::fs::write(dir.join("here.db"), b"x").unwrap();
+        crate::fs::write(dir.join("here.db"), b"x").unwrap();
         assert!(require_file(&dir.join("here.db")).is_ok());
-        std::fs::remove_dir_all(&dir).unwrap();
+        crate::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn list_course_files_sorts_and_ignores_non_toml() {
         let dir = std::env::temp_dir().join(format!("learn_backup_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::fs::create_dir_all(&dir).unwrap();
         for name in ["b.toml", "a.toml", "notes.txt", "c.toml"] {
-            std::fs::write(dir.join(name), b"x").unwrap();
+            crate::fs::write(dir.join(name), b"x").unwrap();
         }
-        std::fs::create_dir_all(dir.join("d.toml")).unwrap(); // a dir, not a file
+        crate::fs::create_dir_all(dir.join("d.toml")).unwrap(); // a dir, not a file
         let files = list_course_files(&dir).unwrap();
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["a.toml", "b.toml", "c.toml"]);
-        std::fs::remove_dir_all(&dir).unwrap();
+        crate::fs::remove_dir_all(&dir).unwrap();
 
         // A missing directory yields an empty list, not an error.
         assert!(list_course_files(&dir.join("gone")).unwrap().is_empty());

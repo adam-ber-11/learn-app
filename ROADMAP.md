@@ -43,10 +43,15 @@ defaults). Memory state (stability/difficulty) replaces the ease factor;
 the `desired_retention` pref replaces the ease floor. Queue policy
 (prerequisite gating, overdue-first, `daily_new`) is unchanged.
 
+**Web build shipped**: the whole GUI also compiles to WebAssembly
+(`crates/learn-web`, Trunk) and deploys to GitHub Pages on `v*` tags —
+progress and uploaded courses persist in the browser (localStorage), and
+the file dialogs work in both worlds behind one API (`learn_gui::dialogs`).
+
 **Tests & lint**: `cargo test --workspace` (unit + integration + headless
 render baselines) green; clippy-clean by default **and**
-`--no-default-features`. Course files: `docs/INSTRUCTIONS.md` is the
-copy-paste brief for LLM-authored courses.
+`--no-default-features`; the wasm build is compile-checked on every push.
+Course files: `docs/INSTRUCTIONS.md` is the copy-paste brief for LLM-authored courses.
 
 ```
 learn_app/
@@ -59,6 +64,7 @@ learn_app/
 ├── crates/learn-gui/  ✅ egui app: course picker, per-kind widgets, feedback,
 │                     summaries, dashboard, courses, history, settings —
 │                     exposed as `learn_gui::run(courses, db, courses_dir)`
+├── crates/learn-web/  ✅ wasm entry (Trunk): browser storage + the Pages deploy
 └── courses/           ✅ math/english/logic fixtures (every kind) + theory
                         (lessons-only) + docs/ specs
 ```
@@ -537,6 +543,7 @@ no migrations owed:
 
 | Item | Notes |
 |---|---|
+| Web bundle size | The wasm build ships ~11 MB (~5 MB gzip) — SQLite + egui + the embedded fonts. Candidates: `wasm-opt`'s shrink-level tuning, subsetting the embedded fonts, dropping unused web-sys surfaces. Only worth it if first-load time bites. |
 | LLM-assisted grading | Optional second-pass grader for `free_text` synonyms; deterministic rules stay primary. v2 candidate. |
 | Code-write exercises | `kind = "code"` (stub + hidden tests). Format headroom reserved in FORMAT.md §9; needs an execution backend decision. |
 | Audio/quiz variants | E.g. listening exercises, spaced *re-presentation* of missed items — format extension, not engine change. |

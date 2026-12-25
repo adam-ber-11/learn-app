@@ -1,6 +1,9 @@
 # Build output
 /target
 
+# Web build output (Trunk dist + its lock/cache files)
+crates/learn-web/dist
+
 # App data (SQLite progress store, WAL sidecars, JSON exports)
 /data
 

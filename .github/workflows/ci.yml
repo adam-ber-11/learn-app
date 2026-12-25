@@ -66,3 +66,25 @@ jobs:
 
       - name: cargo clippy (headless)
         run: cargo clippy --workspace --all-targets --no-default-features --locked -- -D warnings
+
+  wasm:
+    name: wasm build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The web build (`crates/learn-web`) — keep it compile-clean between
+    # releases so a broken wasm build never surfaces at tag time. The C
+    # build (rusqlite's sqlite-wasm-rs) needs clang; the ubuntu runners
+    # ship it. The full Trunk bundle is the pages workflow's job.
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm
+
+      - name: cargo check (wasm)
+        run: cargo check -p learn-web --target wasm32-unknown-unknown --locked

@@ -13,10 +13,10 @@ are the CLI for scripting/CI.
 **v0.1.1.** Workspace split + GUI-first entry + FSRS
 scheduler + M9 lessons + the pre-publish review pass (CLI parity commands,
 shared orphan pruning, WAL + busy timeout, local-day analytics, repo/doc
-hygiene) + Windows support and the CI / release pipelines (the per-OS
-render baselines and the Snapshots workflow were reworked post-0.1.1:
-Linux-only baselines, DECISIONS "Snapshot baselines") — details in
-`ROADMAP.md`. Three crates:
+hygiene) + Windows support and the CI / release pipelines (Linux-only
+render baselines, DECISIONS "Snapshot baselines") + the WASM web build
+(Trunk → GitHub Pages, DECISIONS "Web build") — details in `ROADMAP.md`.
+Four crates:
 
 - **`crates/learn-core`** — the UI-agnostic core: course model, TOML
   loader/validation, graders for all 9 kinds, FSRS engine, SQLite storage
@@ -29,7 +29,12 @@ Linux-only baselines, DECISIONS "Snapshot baselines") — details in
 - **`crates/learn-gui`** — the egui front end: course picker, full session
   flow, markdown rendering, hints, feedback, summaries, dashboard, course
   browser, Read tab, history, settings, nine themes, LaTeX. Exposes
-  `learn_gui::run(courses, db_path, courses_dir)`.
+  `learn_gui::run(courses, db_path, courses_dir)` (native) + the async
+  file-dialog layer (`dialogs`) the web build shares.
+- **`crates/learn-web`** — the wasm entry (Trunk): the canvas +
+  `eframe::WebRunner`, browser storage (localStorage: the checkpointed DB
+  image + the uploaded course files) and the Pages deploy config. Never
+  published; the native workspace build sees an empty `main`.
 - **Root `learn_app`** — the `learn` binary: clap CLI commands + the
   GUI launch path (feature `gui`, **on by default**;
   `--no-default-features` builds headless).
@@ -89,6 +94,10 @@ LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline them after an in
                                                     # UI change (Linux only — commit
                                                     # the set with the change; CI
                                                     # runs `LEARN_SNAPSHOTS=skip`)
+cd crates/learn-web && trunk serve       # the web build, locally (needs clang for
+                                         # the wasm C build; `trunk build --release`
+                                         # for the deployed bundle)
+cargo check -p learn-web --target wasm32-unknown-unknown   # the CI wasm gate
 ```
 
 ## Non-negotiables
@@ -112,10 +121,12 @@ LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline them after an in
   --check`, the headless build, the workspace tests and clippy (both
   feature configs, `-D warnings`) on Linux **and** Windows (render tests as
   smoke — `LEARN_SNAPSHOTS=skip`; the PNG-baseline comparison is
-  author-local, DECISIONS "Snapshot baselines");
+  author-local, DECISIONS "Snapshot baselines"), plus a wasm job that
+  `cargo check`s `learn-web` for `wasm32-unknown-unknown` on Linux;
   `.github/workflows/release.yml` runs the test gate, then packages tag
-  `v*` into per-OS archives + `SHA256SUMS` and publishes them. Keep both
-  workflows green.
+  `v*` into per-OS archives + `SHA256SUMS` and publishes them;
+  `.github/workflows/pages.yml` Trunk-builds the web bundle on tag `v*`
+  and deploys it to GitHub Pages. Keep all three workflows green.
 - Dependencies have a 7-day cooldown (`.cargo/config.toml`, Cargo ≥ 1.100):
   resolutions skip versions published in the last 7 days (supply-chain
   buffer; `Cargo.lock` entries are exempt). For an urgent fix to a too-new

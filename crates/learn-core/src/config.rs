@@ -77,12 +77,12 @@ impl Config {
     ) -> Result<Self> {
         let file = match config_path {
             Some(path) => {
-                let text = std::fs::read_to_string(path)
+                let text = crate::fs::read_to_string(path)
                     .with_context(|| format!("reading config `{}`", path.display()))?;
                 toml::from_str::<FileConfig>(&text)
                     .with_context(|| format!("parsing config `{}`", path.display()))?
             }
-            None => match std::fs::read_to_string(DEFAULT_CONFIG_FILE) {
+            None => match crate::fs::read_to_string(DEFAULT_CONFIG_FILE) {
                 Ok(text) => toml::from_str::<FileConfig>(&text)
                     .context("parsing learn.toml (set db / courses_dir keys)")?,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => FileConfig::default(),
@@ -109,11 +109,11 @@ mod tests {
     /// Write a temp config file and resolve against it.
     fn with_config(body: &str, db: Option<PathBuf>, courses: Option<PathBuf>) -> Result<Config> {
         let dir = std::env::temp_dir().join(format!("learn_cfg_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("learn.toml");
-        std::fs::write(&path, body).unwrap();
+        crate::fs::write(&path, body).unwrap();
         let cfg = Config::resolve(Some(&path), db, courses)?;
-        std::fs::remove_dir_all(&dir).unwrap();
+        crate::fs::remove_dir_all(&dir).unwrap();
         Ok(cfg)
     }
 

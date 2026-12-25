@@ -1,0 +1,82 @@
+name: Pages
+
+# Tag push (`v*`) builds the WebAssembly app with Trunk and publishes it
+# to GitHub Pages — the site tracks the latest release. `workflow_dispatch`
+# re-deploys an existing tag's build without re-tagging.
+#
+# The wasm C build (rusqlite's sqlite-wasm-rs) needs clang — the ubuntu
+# runners ship it. Trunk downloads wasm-bindgen (Cargo.lock's version) and
+# the pinned wasm-opt (Trunk.toml `[tools]`) on first use.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to deploy (empty = the pushed ref)"
+        required: false
+        type: string
+
+env:
+  CARGO_TERM_COLOR: always
+  # The ref to build: the dispatch input when set, else the pushed ref.
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.tag || github.ref_name }}
+
+# One deployment at a time; a second tag waits for the running one
+# (cancelling mid-deploy would leave the site half-updated).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    name: build (wasm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pages-wasm
+
+      - name: install trunk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+
+      - name: build (trunk → dist)
+        working-directory: crates/learn-web
+        run: trunk build --release
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: crates/learn-web/dist
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Bootstrap a Pages site that does not exist yet (fresh repo /
+      # first deploy): `enablement` defaults to true, so the site is
+      # created with the "GitHub Actions" source.
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v4

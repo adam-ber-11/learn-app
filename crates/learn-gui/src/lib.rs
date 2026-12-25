@@ -16,17 +16,22 @@
 //! - [`math`] — LaTeX `$…$` rendering via `latex-rust` (cached textures).
 //! - [`charts`] — hand-drawn heatmap / bar chart / sparkline / badges.
 //! - [`widgets`] — per-kind input widgets.
+//! - [`dialogs`] — file dialogs, one API on native (blocking) and wasm
+//!   (async + scratch files); the web build's browser-storage seam.
 //!
 //! The root `learn` binary launches this crate via [`run`] when invoked
 //! without a subcommand.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
+#[cfg(not(target_arch = "wasm32"))]
 use learn_core::model::course::Course;
 
 pub mod answer;
 pub mod app;
 pub mod charts;
+pub(crate) mod dialogs;
 pub mod math;
 #[cfg(test)]
 mod render_tests;
@@ -53,7 +58,9 @@ pub(crate) fn icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
 }
 
 /// Window/taskbar icon; `None` (⇒ OS default icon) when undecodable, so a
-/// broken icon never blocks the GUI.
+/// broken icon never blocks the GUI. Native only — the wasm page gets its
+/// favicon from `index.html`.
+#[cfg(not(target_arch = "wasm32"))]
 fn window_icon() -> Option<eframe::egui::IconData> {
     let (rgba, width, height) = icon_rgba()?;
     Some(eframe::egui::IconData {
@@ -113,6 +120,10 @@ pub(crate) fn header_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
 ///
 /// Blocks until the window closes. Path resolution (`--db` / `--courses` /
 /// `learn.toml`) happens before the call — see [`learn_core::config::Config`].
+///
+/// Native entry only — the wasm build (`crates/learn-web`) drives
+/// [`eframe::WebRunner`] directly (browsers have no window to block on).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run(courses: Vec<Course>, db_path: PathBuf, courses_dir: PathBuf) -> eframe::Result {
     let mut viewport = eframe::egui::ViewportBuilder::default()
         .with_inner_size([1080.0, 760.0])

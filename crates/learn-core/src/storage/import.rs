@@ -33,7 +33,7 @@ pub struct ImportReport {
 
 /// Parse a snapshot JSON file written by [`write_json`](super::export::write_json).
 pub fn read_json(path: &Path) -> Result<Snapshot> {
-    let text = std::fs::read_to_string(path).map_err(|source| super::db::StorageError::Read {
+    let text = crate::fs::read_to_string(path).map_err(|source| super::db::StorageError::Read {
         path: path.display().to_string(),
         source,
     })?;
@@ -196,11 +196,11 @@ mod tests {
     #[test]
     fn read_json_rejects_garbage() {
         let dir = std::env::temp_dir().join(format!("learn_import_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("bad.json");
-        std::fs::write(&path, "{ not json").unwrap();
+        crate::fs::write(&path, "{ not json").unwrap();
         assert!(read_json(&path).is_err());
-        std::fs::remove_dir_all(&dir).unwrap();
+        crate::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Snapshot import carries `lesson_state` rows and per-lesson hashes:

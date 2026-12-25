@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The web build** (`crates/learn-web`) — the whole GUI as a WebAssembly
+  app, deployed to GitHub Pages on `v*` tags (`.github/workflows/pages.yml`;
+  Trunk + `wasm-opt`). Progress persists across reloads: the database image
+  and the uploaded course files are checkpointed to `localStorage` on a 2 s
+  timer and on `pagehide` (Settings → Data gains "Reset web data"). File
+  dialogs work in both worlds — the blocking native dialogs and the
+  browser's file-input/download flow share one API (`learn_gui::dialogs`);
+  picked files are materialized into a scratch dir so the add/merge/import
+  flows are unchanged. The course-file layer sits behind a platform
+  filesystem seam (`learn_core::fs`: `std::fs` on native, an in-memory
+  directory map on wasm, where `std::fs` is stubs). CI checks the wasm
+  build on every push.
 - **The Exercise picker remembers its selection** — the checked courses are
   persisted to the `prefs` table (`selected_courses`) and restored on the
   next launch; a database without the pref keeps the all-selected default.

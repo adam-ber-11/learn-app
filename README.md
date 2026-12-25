@@ -8,8 +8,11 @@ repetition (FSRS) and adaptively selects what to review next.
 progress dashboard (heatmap, streaks, forecasts), course browser, session
 history and settings, in nine switchable themes. `validate`, `session`,
 `stats`, `sessions`, `lessons`, `reset`, `export`, `backup`, `import`,
-`settings` remain available as CLI subcommands (scripting/CI). Workspace:
-`crates/learn-core` (UI-agnostic core) + `crates/learn-gui` (egui front end)
+`settings` remain available as CLI subcommands (scripting/CI). The same GUI
+also **runs in the browser** as a WebAssembly build — deployed to GitHub
+Pages on every release tag (progress and uploaded courses persist in the
+browser). Workspace: `crates/learn-core` (UI-agnostic core) +
+`crates/learn-gui` (egui front end) + `crates/learn-web` (the wasm entry)
 + the root `learn` binary.
 
 ## Documents
