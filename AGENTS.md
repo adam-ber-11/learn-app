@@ -116,8 +116,8 @@ LEARN_SNAPSHOTS=overwrite cargo test -p learn-gui  # rebaseline them after an in
   `.github/workflows/release.yml` runs the test gate, then packages tag
   `v*` into per-OS archives + `SHA256SUMS` and publishes them. Keep both
   workflows green.
-- Dependencies have a 5-day cooldown (`.cargo/config.toml`, Cargo ≥ 1.100):
-  resolutions skip versions published in the last 5 days (supply-chain
+- Dependencies have a 7-day cooldown (`.cargo/config.toml`, Cargo ≥ 1.100):
+  resolutions skip versions published in the last 7 days (supply-chain
   buffer; `Cargo.lock` entries are exempt). For an urgent fix to a too-new
   crate: `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p
   <crate> --precise <ver>`. Don't bump `global-min-publish-age` past what
