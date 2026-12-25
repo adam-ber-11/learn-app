@@ -22,6 +22,9 @@ rusqlite.workspace = true
 # Native file dialogs (the Courses tab's "Add course"). Linux uses the
 # xdg-portal backend by default — no GTK build dependency.
 rfd.workspace = true
+# Monotonic clock (banner TTLs, session stats): std::time::Instant panics
+# on wasm; web-time is std on native, performance.now on wasm.
+web-time.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The wasm file-dialog path: rfd's async dialogs are spawned on the JS

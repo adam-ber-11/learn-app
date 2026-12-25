@@ -2218,6 +2218,7 @@ dependencies = [
  "rusqlite",
  "uuid",
  "wasm-bindgen-futures",
+ "web-time",
 ]
 
 [[package]]

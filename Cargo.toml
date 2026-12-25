@@ -31,6 +31,11 @@ thiserror = "2.0.21"
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4", "js"] }
 zip = { version = "9", default-features = false, features = ["deflate", "chrono"] }
+# Monotonic clock: `std::time::Instant` is a stub on wasm32-unknown-
+# unknown (panics); web-time re-exports std on native and uses
+# performance.now on wasm. (1.1 — the version eframe/epaint already
+# carry, so the tree keeps one copy.)
+web-time = "1.1"
 # Web build (crates/learn-web): the wasm entry + browser storage. All
 # except base64/rsqlite-vfs are already in the lockfile via rfd/eframe/
 # rusqlite's wasm paths.

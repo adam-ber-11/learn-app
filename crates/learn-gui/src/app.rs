@@ -22,7 +22,10 @@ use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+// Monotonic clock: `std::time::Instant` panics on wasm32-unknown-
+// unknown; web-time is std on native and performance.now on wasm.
+use web_time::Instant;
 
 use anyhow::Context;
 use eframe::egui;
