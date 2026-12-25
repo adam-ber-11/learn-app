@@ -61,7 +61,7 @@ jobs:
         working-directory: crates/learn-web
         run: trunk build --release
 
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: crates/learn-web/dist
 
@@ -77,6 +77,6 @@ jobs:
       # Bootstrap a Pages site that does not exist yet (fresh repo /
       # first deploy): `enablement` defaults to true, so the site is
       # created with the "GitHub Actions" source.
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
