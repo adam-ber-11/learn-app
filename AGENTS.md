@@ -42,7 +42,7 @@ Four crates:
   GUI launch path (feature `gui`, **on by default**;
   `--no-default-features` builds headless).
 
-**311 tests** (theme builders, prefs/import/analytics, engine `study` +
+**313 tests** (theme builders, prefs/import/analytics, engine `study` +
 wall-clock sessions, FSRS scheduler invariants, the M8 adaptive practice
 feed, lesson read/unread tracking + lesson-prerequisite gating, orphan-row
 pruning, migration upgrade chains, double-submit/double-begin bookkeeping,

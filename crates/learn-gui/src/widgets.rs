@@ -169,10 +169,11 @@ pub fn expand_collapse_buttons(
 }
 
 /// The narrow-window toolbar threshold pattern (shared by the Courses
-/// search toolbar and the Read tab's shortcut row): a row's right-hand
-/// toolbar group joins the lead control's row only when the combined
-/// width fits — below it the group drops onto its own row instead of
-/// overlapping (the group itself is [`expand_collapse_buttons`]).
+/// search toolbar, the Read tab's shortcut row and the Exercise picker's
+/// selection cluster): a row's right-hand toolbar group joins the lead
+/// control's row only when the combined width fits — below it the group
+/// drops onto its own row instead of overlapping or clipping (the
+/// Courses/Read group itself is [`expand_collapse_buttons`]).
 pub fn toolbar_fits(ui: &egui::Ui, combined_width: f32) -> bool {
     ui.available_width() >= combined_width
 }

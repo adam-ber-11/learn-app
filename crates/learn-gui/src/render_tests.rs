@@ -2093,6 +2093,117 @@ fn error_banner_wraps_long_errors() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// Narrow-window regression (the 560px picker bug report): the selection
+/// cluster's right-to-left sub-layout reports no width of its own, so a
+/// wrapping layout can't split it — below the threshold the count keeps
+/// row one and the Select all / Select none buttons drop onto their own
+/// right-aligned row instead of clipping at the panel edge (the Courses
+/// toolbar's pattern). Wide windows keep the cluster on one row.
+#[test]
+fn renders_the_picker_selection_toolbar_on_a_narrow_window() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("picker-toolbar-narrow");
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(560.0, 640.0))
+        .build_eframe(|_cc| app);
+    harness.step();
+
+    let cluster = |h: &Harness<LearnApp>| -> [egui::Rect; 3] {
+        let rects: Vec<egui::Rect> = ["selected", "Select none", "Select all"]
+            .iter()
+            .map(|needle| h.query_all_by_label_contains(needle).next().unwrap().rect())
+            .collect();
+        rects.try_into().expect("count + two buttons")
+    };
+    snapshot(&mut harness, "exercise-picker-toolbar-narrow-light");
+    let [count, none, all] = cluster(&harness);
+    assert!(
+        none.top() >= count.bottom(),
+        "the buttons must drop below the count on a narrow window: \
+         {none:?} vs {count:?}"
+    );
+    assert!(
+        all.right() <= 560.0 && none.right() <= all.left(),
+        "the dropped button row clips or misorders at the panel edge: \
+         {none:?} {all:?}"
+    );
+    assert!(
+        (all.right() - count.right()).abs() < 1.0,
+        "the dropped rows stay right-aligned with the count: {all:?} vs {count:?}"
+    );
+
+    // Wide windows keep the whole cluster on one row.
+    harness.set_size(egui::vec2(1120.0, 800.0));
+    harness.step();
+    let [count, none, all] = cluster(&harness);
+    assert!(
+        (none.top() - count.top()).abs() < 4.0 && (all.top() - count.top()).abs() < 4.0,
+        "the cluster must share one row on a wide window: {none:?} {all:?}"
+    );
+
+    let _ = learn_core::fs::remove_file(&db);
+}
+
+/// Short-window regression (the 440px bug report): with the adaptive
+/// practice options open the card stays inside the viewport — its
+/// contents scroll inside the card (the course list's floor yields
+/// pixels to it) instead of the Start-practice button clipping below
+/// the panel edge.
+#[test]
+fn renders_the_practice_card_in_a_short_window() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("practice-short");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1283.0, 440.0))
+        .build_eframe(|_cc| app);
+    harness.state_mut().practice_open = true;
+    snapshot(&mut harness, "exercise-practice-short-light");
+
+    let start_practice = |h: &Harness<LearnApp>| {
+        h.query_all_by_label_contains("Start practice")
+            .next()
+            .expect("the Start-practice button")
+            .rect()
+    };
+    let before = start_practice(&harness);
+    assert!(
+        before.bottom() > 440.0,
+        "unscrolled, the button sits below the fold inside the card: {before:?}"
+    );
+
+    // Wheel over the card: its contents scroll and the button arrives.
+    let title = harness
+        .query_all_by_label_contains("Adaptive practice")
+        .nth(1)
+        .expect("the card's title label")
+        .rect();
+    harness.hover_at(title.center());
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -300.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    snapshot(&mut harness, "exercise-practice-short-scrolled-light");
+    let after = start_practice(&harness);
+    assert!(
+        after.bottom() <= 440.0,
+        "scrolling the card must reveal the button: {after:?}"
+    );
+
+    let _ = learn_core::fs::remove_file(&db);
+}
+
 /// Narrow-window regression (the 745px bug reports): the Courses toolbar's
 /// Expand/Collapse group drops to its own row instead of overlapping the
 /// search field, and the Read tab's lesson rows keep their action buttons

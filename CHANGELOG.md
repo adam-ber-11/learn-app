@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The adaptive practice options card no longer clips on short
+  windows** — the course list's height floor yields pixels to the card,
+  and the card's contents scroll inside it when the window is too short
+  to show all of them: the "Start practice" button stays reachable
+  instead of sitting below the panel edge.
+- **The Exercise picker's selection cluster wraps on narrow windows** —
+  below the shared toolbar threshold the "N of M selected" count keeps
+  row one and the "Select all" / "Select none" buttons drop onto their
+  own right-aligned row (the Courses / Read toolbar pattern) instead of
+  clipping at the panel edge; wide windows keep the cluster on one
+  right-aligned row.
+
 ## [0.2.0] — 2026-12-25
 
 ### Added

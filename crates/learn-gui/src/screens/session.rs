@@ -410,17 +410,28 @@ impl LearnApp {
         // Selection shortcuts: a count plus right-aligned "Select all" /
         // "Select none" buttons. Each is disabled once it has nothing left
         // to do, so they can never fight the per-course checkboxes.
+        // The cluster's natural width overflows narrow panels, and a
+        // right-to-left sub-layout reports no width of its own — a
+        // wrapping layout can't split it. Below the threshold the count
+        // keeps row one and the buttons drop onto their own right-aligned
+        // row instead of clipping at the panel edge: the Courses toolbar's
+        // narrow-window pattern ([`widgets::toolbar_fits`]).
         let count = self.selected.iter().filter(|&&b| b).count();
         let total = self.courses.len();
         let mut selection_changed = false;
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        const SELECTION_CLUSTER_MIN: f32 = 380.0;
+        {
+            // The two buttons form one reusable group (both layouts place
+            // them through the right-to-left sub-layout); the count label
+            // joins it on the cluster's row.
+            let selection = &mut self.selected;
+            let mut select_buttons = |ui: &mut egui::Ui| {
                 let all_on = count == total;
                 let select_all =
                     egui::Button::new(format!("{}  Select all", egui_phosphor::regular::CHECKS))
                         .small();
                 if ui.add_enabled(!all_on, select_all).clicked() {
-                    self.selected.fill(true);
+                    selection.fill(true);
                     selection_changed = true;
                 }
                 let select_none = egui::Button::new(format!(
@@ -429,12 +440,40 @@ impl LearnApp {
                 ))
                 .small();
                 if ui.add_enabled(count > 0, select_none).clicked() {
-                    self.selected.fill(false);
+                    selection.fill(false);
                     selection_changed = true;
                 }
-                ui.weak(format!("{count} of {total} selected"));
-            });
-        });
+            };
+            // The horizontal wrappers bound each row's height — without
+            // them the right-to-left child's `Align::Center` would centre
+            // its content in the panel's *remaining* height.
+            let right_aligned = |ui: &mut egui::Ui| {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.weak(format!("{count} of {total} selected"));
+                    });
+                });
+            };
+            let mut buttons_row = |ui: &mut egui::Ui| {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        select_buttons(ui);
+                    });
+                });
+            };
+            if widgets::toolbar_fits(ui, SELECTION_CLUSTER_MIN) {
+                // One cluster, right-aligned: count left of the buttons.
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        select_buttons(ui);
+                        ui.weak(format!("{count} of {total} selected"));
+                    });
+                });
+            } else {
+                right_aligned(ui); // the count keeps row one…
+                buttons_row(ui); // …the buttons drop to row two
+            }
+        }
         if selection_changed {
             self.persist_selected();
         }
@@ -445,13 +484,26 @@ impl LearnApp {
         // Reserve the bottom bar (start/practice buttons + the open
         // options row) so it stays inside the viewport: a non-shrinking
         // ScrollArea otherwise eats every pixel and pushes the buttons
-        // below the fold, where the mouse can't reach them.
-        let options_reserve = if self.practice_open { 190.0 } else { 0.0 };
-        let bottom_reserve = 56.0 + options_reserve;
+        // below the fold, where the mouse can't reach them. The reserve
+        // covers the button row plus the options card's *normal* height;
+        // the card caps its own contents at what is actually left (see
+        // below), so short windows scroll the card instead of clipping it.
+        const BUTTON_ROW_RESERVE: f32 = 56.0;
+        const PRACTICE_CARD_RESERVE: f32 = 210.0;
+        let options_reserve = if self.practice_open {
+            PRACTICE_CARD_RESERVE
+        } else {
+            0.0
+        };
+        let bottom_reserve = BUTTON_ROW_RESERVE + options_reserve;
         let available = ui.available_height();
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
-            .max_height((available - bottom_reserve).max(120.0))
+            // Low floor on purpose: on short windows with the options
+            // open, the card needs the leftover pixels more than the
+            // list does — the list scrolls, and the card scrolls inside
+            // its own cap.
+            .max_height((available - bottom_reserve).max(72.0))
             .show(ui, |ui| {
                 for (i, course) in self.courses.iter().enumerate() {
                     let (due_now, due_week) = due.get(&course.meta.id).copied().unwrap_or((0, 0));
@@ -617,63 +669,79 @@ impl LearnApp {
         }
 
         if self.practice_open {
+            // The space left below the button row. On short windows the
+            // card's contents scroll inside it instead of letting the
+            // card — and its Start-practice button — clip at the panel
+            // edge the way a plain card would. `28` is the card frame's
+            // inner margin (14 per side).
+            let remaining = ui.available_height();
             let mut practice_start = false;
             let mut enter_for_practice = false;
             Self::card(&p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Adaptive practice").strong().color(p.text));
-                ui.weak(
-                    "Feed you the exercises you're about to forget first — \
-                     weak spots before their due date.",
-                );
-                ui.add_space(8.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.weak("Goal:");
-                    ui.radio_value(
-                        &mut self.practice_target,
-                        PracticeTarget::ClearWeak,
-                        "Clear weak spots",
-                    );
-                    ui.radio_value(
-                        &mut self.practice_target,
-                        PracticeTarget::Infinite,
-                        "Infinite",
-                    );
-                    ui.radio_value(
-                        &mut self.practice_target,
-                        PracticeTarget::Attempts,
-                        "N exercises",
-                    );
-                    if self.practice_target == PracticeTarget::Attempts {
-                        // Remember the focus *before* the field renders:
-                        // Enter commits the edit and surrenders focus
-                        // mid-render, which would hide the very focus this
-                        // check needs.
-                        let focus_before = ui.memory(|m| m.focused());
-                        let resp = ui.add(
-                            egui::DragValue::new(&mut self.practice_n)
-                                .range(1..=500)
-                                .speed(1)
-                                .prefix("n = "),
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, true])
+                    .max_height((remaining - 28.0).max(80.0))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new("Adaptive practice").strong().color(p.text));
+                        ui.weak(
+                            "Feed you the exercises you're about to forget first — \
+                             weak spots before their due date.",
                         );
-                        // Enter while the n field holds focus hands the
-                        // keyboard to "Start practice" — the next Enter then
-                        // starts the practice session — instead of starting
-                        // the plain session behind the options card.
-                        if enter && focus_before == Some(resp.id) {
-                            enter_for_practice = true;
+                        ui.add_space(8.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.weak("Goal:");
+                            ui.radio_value(
+                                &mut self.practice_target,
+                                PracticeTarget::ClearWeak,
+                                "Clear weak spots",
+                            );
+                            ui.radio_value(
+                                &mut self.practice_target,
+                                PracticeTarget::Infinite,
+                                "Infinite",
+                            );
+                            ui.radio_value(
+                                &mut self.practice_target,
+                                PracticeTarget::Attempts,
+                                "N exercises",
+                            );
+                            if self.practice_target == PracticeTarget::Attempts {
+                                // Remember the focus *before* the field renders:
+                                // Enter commits the edit and surrenders focus
+                                // mid-render, which would hide the very focus this
+                                // check needs.
+                                let focus_before = ui.memory(|m| m.focused());
+                                let resp = ui.add(
+                                    egui::DragValue::new(&mut self.practice_n)
+                                        .range(1..=500)
+                                        .speed(1)
+                                        .prefix("n = "),
+                                );
+                                // Enter while the n field holds focus hands the
+                                // keyboard to "Start practice" — the next Enter then
+                                // starts the practice session — instead of starting
+                                // the plain session behind the options card.
+                                if enter && focus_before == Some(resp.id) {
+                                    enter_for_practice = true;
+                                }
+                            }
+                        });
+                        ui.add_space(4.0);
+                        ui.checkbox(&mut self.practice_include_new, "Include new exercises");
+                        ui.add_space(8.0);
+                        let resp = widgets::primary_button_resp(
+                            ui,
+                            &p,
+                            "Start practice",
+                            vec2(150.0, 30.0),
+                            true,
+                        );
+                        if enter_for_practice {
+                            resp.request_focus();
                         }
-                    }
-                });
-                ui.add_space(4.0);
-                ui.checkbox(&mut self.practice_include_new, "Include new exercises");
-                ui.add_space(8.0);
-                let resp =
-                    widgets::primary_button_resp(ui, &p, "Start practice", vec2(150.0, 30.0), true);
-                if enter_for_practice {
-                    resp.request_focus();
-                }
-                practice_start = resp.clicked();
+                        practice_start = resp.clicked();
+                    });
             });
             if practice_start {
                 return match self.start_practice() {
