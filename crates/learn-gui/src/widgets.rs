@@ -59,6 +59,125 @@ pub fn table_header(ui: &mut egui::Ui, headers: &[&str]) {
 }
 
 // ---------------------------------------------------------------------------
+// shared chrome (buttons, toolbars)
+// ---------------------------------------------------------------------------
+
+/// The app's primary (accent) button — accent fill, strong `on_accent`
+/// label, and the hover/press tint painted over the response (see
+/// [`paint_button_tint`]). `enabled = false` renders the disabled visual
+/// (the Add button's live validity check). Returns whether it was clicked.
+pub fn primary_button(
+    ui: &mut egui::Ui,
+    p: &super::theme::Palette,
+    text: &str,
+    min_size: impl Into<egui::Vec2>,
+    enabled: bool,
+) -> bool {
+    primary_button_resp(ui, p, text, min_size, enabled).clicked()
+}
+
+/// [`primary_button`] without the click report — for the rare caller that
+/// needs the response itself (the picker's Enter-to-focus shortcut).
+pub fn primary_button_resp(
+    ui: &mut egui::Ui,
+    p: &super::theme::Palette,
+    text: &str,
+    min_size: impl Into<egui::Vec2>,
+    enabled: bool,
+) -> egui::Response {
+    let button = egui::Button::new(egui::RichText::new(text).strong().color(p.on_accent))
+        .fill(p.accent)
+        .stroke(egui::Stroke::NONE)
+        .min_size(min_size.into());
+    let resp = if enabled {
+        ui.add(button)
+    } else {
+        ui.add_enabled(false, button)
+    };
+    paint_button_tint(ui, &resp);
+    resp
+}
+
+/// Hover/press tint for buttons whose fill is set explicitly —
+/// `Button::fill` overrides the per-state visuals, so the feedback is
+/// painted over the response instead. Shared by [`primary_button_resp`]
+/// and the picker's selection-dependent Start/Adaptive buttons.
+pub fn paint_button_tint(ui: &egui::Ui, resp: &egui::Response) {
+    if resp.hovered() {
+        let tint = if resp.is_pointer_button_down_on() {
+            egui::Color32::from_black_alpha(30)
+        } else {
+            egui::Color32::from_white_alpha(26)
+        };
+        ui.painter()
+            .rect_filled(resp.rect, egui::CornerRadius::same(8), tint);
+    }
+}
+
+/// Which button of the Expand/Collapse-all toolbar fired.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ExpandCollapse {
+    /// "Collapse all" fired.
+    pub collapse: bool,
+    /// "Expand all" fired.
+    pub expand: bool,
+}
+
+/// The Expand/Collapse-all toolbar group shared by the Courses and Read
+/// tabs: two small phosphor-caret buttons, right-to-left (Collapse ends
+/// up rightmost), both disabled while `enabled` is false. Only the
+/// tooltips and the click effects differ per tab — the caller inspects
+/// the returned flags.
+pub fn expand_collapse_buttons(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    collapse_tooltip: &str,
+    expand_tooltip: &str,
+) -> ExpandCollapse {
+    let mut clicks = ExpandCollapse::default();
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if ui
+            .add_enabled(
+                enabled,
+                egui::Button::new(format!(
+                    "{} Collapse all",
+                    egui_phosphor::regular::CARET_DOUBLE_UP
+                ))
+                .small(),
+            )
+            .on_hover_text(collapse_tooltip)
+            .clicked()
+        {
+            clicks.collapse = true;
+        }
+        if ui
+            .add_enabled(
+                enabled,
+                egui::Button::new(format!(
+                    "{} Expand all",
+                    egui_phosphor::regular::CARET_DOUBLE_DOWN
+                ))
+                .small(),
+            )
+            .on_hover_text(expand_tooltip)
+            .clicked()
+        {
+            clicks.expand = true;
+        }
+    });
+    clicks
+}
+
+/// The narrow-window toolbar threshold pattern (shared by the Courses
+/// search toolbar and the Read tab's shortcut row): a row's right-hand
+/// toolbar group joins the lead control's row only when the combined
+/// width fits — below it the group drops onto its own row instead of
+/// overlapping (the group itself is [`expand_collapse_buttons`]).
+pub fn toolbar_fits(ui: &egui::Ui, combined_width: f32) -> bool {
+    ui.available_width() >= combined_width
+}
+
+// ---------------------------------------------------------------------------
 // lesson row (shared by the Read tab and the Courses tab's lesson list)
 // ---------------------------------------------------------------------------
 

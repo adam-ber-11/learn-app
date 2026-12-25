@@ -44,7 +44,7 @@ impl SessionRow {
 
     /// `correct / attempts`; `None` when the session logged no attempts.
     pub fn accuracy(&self) -> Option<f64> {
-        (self.attempts > 0).then(|| self.correct as f64 / self.attempts as f64)
+        (self.attempts > 0).then_some(self.correct as f64 / self.attempts as f64)
     }
 }
 

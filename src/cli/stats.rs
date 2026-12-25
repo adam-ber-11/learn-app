@@ -115,7 +115,7 @@ pub fn format_activity(attempts: &[Attempt], sessions: &[Session], now: DateTime
         return format!("Last {ACTIVITY_WINDOW_DAYS} days: no activity.");
     }
     let correct = recent.iter().filter(|a| a.correct).count();
-    let accuracy = format_pct((!recent.is_empty()).then(|| correct as f64 / recent.len() as f64));
+    let accuracy = format_pct((!recent.is_empty()).then_some(correct as f64 / recent.len() as f64));
     format!(
         "Last {ACTIVITY_WINDOW_DAYS} days: {} attempt(s) ({accuracy} correct), \
          {recent_sessions} session(s) recorded.",

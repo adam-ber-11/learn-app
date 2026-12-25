@@ -20,6 +20,7 @@ use learn_core::storage::{
 use super::super::app::{CycleFeedback, LearnApp, PickSubmit};
 use super::super::dialogs;
 use super::super::theme;
+use super::super::widgets;
 
 /// What a Settings export button writes — the three share the
 /// path-or-download plumbing in [`LearnApp::apply_export`].
@@ -127,9 +128,7 @@ impl LearnApp {
                         });
                     });
                     ui.add_space(10.0);
-                    let resp = ui.add(Self::primary_button(&p, "Save settings"));
-                    Self::paint_button_tint(ui, &resp);
-                    if resp.clicked() {
+                    if widgets::primary_button(ui, &p, "Save settings", vec2(150.0, 32.0), true) {
                         save = true;
                     }
                 });

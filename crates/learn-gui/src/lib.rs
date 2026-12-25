@@ -7,15 +7,18 @@
 //!
 //! - [`answer`] — pure display-position → `UserAnswer` mapping (no egui,
 //!   unit-tested without a window).
-//! - [`app`] — the [`eframe::App`] shell: nav, header/theme switcher, the
-//!   session flow (course picker, per-kind exercise widgets, feedback,
-//!   summary screens).
-//! - [`screens`] — dashboard/progress tracker, course browser, session
-//!   history, settings.
+//! - [`app`] — the [`eframe::App`] shell: nav, header/theme switcher,
+//!   banner + theme plumbing, the persisted-preference enums and the
+//!   phase vocabulary ([`app::Phase`]).
+//! - [`screens`] — the session flow (course picker, per-kind exercise
+//!   widgets, feedback, summary screens), dashboard/progress tracker,
+//!   course browser (+ add/merge/remove dialogs), lesson reading,
+//!   session history, settings.
 //! - [`theme`] — palettes → egui visuals/style/fonts (multiple themes).
 //! - [`math`] — LaTeX `$…$` rendering via `latex-rust` (cached textures).
 //! - [`charts`] — hand-drawn heatmap / bar chart / sparkline / badges.
-//! - [`widgets`] — per-kind input widgets.
+//! - [`widgets`] — per-kind input widgets + the shared chrome (primary
+//!   button, expand/collapse toolbar).
 //! - [`dialogs`] — file dialogs, one API on native (blocking) and wasm
 //!   (async + scratch files); the web build's browser-storage seam.
 //!

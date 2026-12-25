@@ -117,7 +117,7 @@ impl LearnApp {
                             weeks
                                 .iter()
                                 .map(|&(total, correct)| {
-                                    (total > 0).then(|| correct as f32 / total as f32)
+                                    (total > 0).then_some(correct as f32 / total as f32)
                                 })
                                 .collect()
                         })
@@ -166,7 +166,7 @@ fn render_progress(ui: &mut egui::Ui, data: &ProgressData, p: &Palette) {
     theme::title_ui(ui, "Progress");
     ui.add_space(2.0);
     let accuracy = format_pct(
-        (data.total_attempts > 0).then(|| data.total_correct as f64 / data.total_attempts as f64),
+        (data.total_attempts > 0).then_some(data.total_correct as f64 / data.total_attempts as f64),
     );
     ui.weak(format!(
         "{} attempt(s) recorded · {accuracy} correct overall",

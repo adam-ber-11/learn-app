@@ -159,9 +159,7 @@ impl LearnApp {
                 } else {
                     "Mark as read"
                 };
-                let resp = ui.add(Self::primary_button(&p, label).min_size(vec2(170.0, 28.0)));
-                Self::paint_button_tint(ui, &resp);
-                if resp.clicked() {
+                if widgets::primary_button(ui, &p, label, vec2(170.0, 28.0), true) {
                     self.set_lesson_read(course_id, lesson_id, !already_read);
                     if already_read {
                         // A manual unmark consumes the auto-mark edge for
@@ -271,36 +269,18 @@ impl LearnApp {
         // closure holds `&mut self.read_collapsed` for its whole life.
         let read_collapsed = &mut self.read_collapsed;
         let mut controls = |ui: &mut egui::Ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled(
-                        !groups.is_empty(),
-                        egui::Button::new(format!(
-                            "{} Collapse all",
-                            egui_phosphor::regular::CARET_DOUBLE_UP
-                        ))
-                        .small(),
-                    )
-                    .on_hover_text("Collapse every course's lessons")
-                    .clicked()
-                {
-                    *read_collapsed = groups.iter().map(|c| c.id.clone()).collect();
-                }
-                if ui
-                    .add_enabled(
-                        !groups.is_empty(),
-                        egui::Button::new(format!(
-                            "{} Expand all",
-                            egui_phosphor::regular::CARET_DOUBLE_DOWN
-                        ))
-                        .small(),
-                    )
-                    .on_hover_text("Expand every course's lessons")
-                    .clicked()
-                {
-                    read_collapsed.clear();
-                }
-            });
+            let clicks = widgets::expand_collapse_buttons(
+                ui,
+                !groups.is_empty(),
+                "Collapse every course's lessons",
+                "Expand every course's lessons",
+            );
+            if clicks.collapse {
+                *read_collapsed = groups.iter().map(|c| c.id.clone()).collect();
+            }
+            if clicks.expand {
+                read_collapsed.clear();
+            }
         };
         let mut continue_with: Option<(String, String)> = None;
         let mut shortcut = |ui: &mut egui::Ui| {
@@ -308,10 +288,7 @@ impl LearnApp {
                 return;
             };
             ui.horizontal(|ui| {
-                let resp = ui
-                    .add(Self::primary_button(&p, "Continue reading").min_size(vec2(170.0, 30.0)));
-                Self::paint_button_tint(ui, &resp);
-                if resp.clicked() {
+                if widgets::primary_button(ui, &p, "Continue reading", vec2(170.0, 30.0), true) {
                     continue_with = Some((course_id.to_string(), lesson.lesson_id.clone()));
                 }
                 ui.add_space(8.0);
@@ -333,7 +310,7 @@ impl LearnApp {
         const CONTROLS_RESERVE: f32 = 240.0;
         const SHORTCUT_MIN: f32 = 178.0;
         const LABEL_RESERVE: f32 = 300.0;
-        if ui.available_width() >= CONTROLS_RESERVE + SHORTCUT_MIN + LABEL_RESERVE {
+        if widgets::toolbar_fits(ui, CONTROLS_RESERVE + SHORTCUT_MIN + LABEL_RESERVE) {
             // One row: cap the shortcut's column so the toolbar always
             // fits beside it.
             let cap = ui.available_width() - CONTROLS_RESERVE;

@@ -65,23 +65,26 @@ Rules:
  ├── crates/learn-gui/
  │   └── src/
  │       ├── lib.rs           # `run(courses, db_path, courses_dir)` — eframe::run_native wrapper (native entry; the wasm build drives `eframe::WebRunner` from learn-web)
- │       ├── app.rs           # eframe::App shell: nav, header/theme switcher,
- │       │                    #   session flow (picker / exercise / feedback / summary)
+ │       ├── app.rs           # eframe::App shell: nav, header/theme switcher, banner
+ │       │                    #   plumbing + the phase vocabulary (the session flow
+ │       │                    #   lives in screens/session.rs)
  │       ├── answer.rs        # pure display-position → UserAnswer mapping (no egui, tested)
  │       ├── dialogs.rs       # file dialogs, one API on native (blocking rfd) and
  │       │                    #   wasm (async + scratch files); browser-storage seam
- │       ├── widgets.rs       # per-kind input widgets
+ │       ├── widgets.rs       # per-kind input widgets + shared chrome (primary button,
+ │       │                    #   expand/collapse toolbar)
  │       ├── theme.rs         # palettes → Visuals/Style/FontDefinitions (pure, tested)
  │       ├── math.rs          # LaTeX `$…$` → latex-rust PNG → cached egui textures
  │       ├── charts.rs        # hand-drawn heatmap / bar chart / sparkline / badges
- │       ├── screens/         # dashboard, courses browser (+ add/merge/remove dialogs),
- │       │                    #   lesson reader (Read tab), history, settings
+ │       ├── screens/         # session flow (picker / exercise / feedback / summary),
+ │       │                    #   dashboard, courses browser (+ add/merge/remove
+ │       │                    #   dialogs), lesson reader (Read tab), history, settings
  │       └── render_tests.rs  # egui_kittest headless renders → tests/snapshots/*.png
  ├── crates/learn-web/        # the wasm entry (Trunk): `main.rs` (canvas +
  │   │                        #   WebRunner + persistence timer), `storage.rs`
  │   │                        #   (localStorage: DB image + course files),
  │   └── index.html + Trunk.toml + learn.png (favicon)
- ├── courses/                 # fixture courses (math/english/logic/theory) + docs/ specs
+ ├── courses/                 # fixture courses (math/english/logic/theory/latex) + docs/ specs
  └── tests/                  # root-crate tests: cli_smoke, report_tests
      (core tests live in crates/learn-core/tests/: engine/grading/storage)
 ```
