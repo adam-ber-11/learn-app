@@ -100,6 +100,31 @@ cd crates/learn-web && trunk serve       # the web build, locally (needs clang f
 cargo check -p learn-web --target wasm32-unknown-unknown   # the CI wasm gate
 ```
 
+### Starting the web dev server
+
+No server process is checked in — start one when you need to look at the
+web build:
+
+```sh
+cd crates/learn-web && trunk serve --port 8090   # dev build, hot reload
+```
+
+- `trunk` lives in `~/.local/bin` (installed from a GitHub release); it
+  fetches `wasm-bindgen`/`wasm-opt` into `~/.cache/trunk` on first use.
+- The wasm C build (rusqlite's SQLite) needs **clang**: on this machine
+  `sudo zypper install clang`, or point cargo at an extracted toolchain:
+  `CC_wasm32_unknown_unknown=<dir>/usr/bin/clang-23
+  LD_LIBRARY_PATH=<dir>/usr/lib64`.
+- Release bundle for the deploy: `trunk build --release` → `dist/`.
+- Pages-style check (the project base path): serve a directory holding
+  `learn-app/` — a copy of `dist/` — e.g. `python3 -m http.server 8092`
+  from there, then open `http://127.0.0.1:8092/learn-app/`.
+- Browser quirks when verifying: the in-app Chromium has **no WebGL**
+  (blank canvas; page logic still runs), headless Firefox stalls on fetch
+  body reads under `--virtual-time-budget`. For real pixels use the
+  author's browser or the native render baselines; `?selftest=1` runs the
+  storage round-trip and paints its verdict on the page.
+
 ## Non-negotiables
 
 - **Git Safety:** You are working in a Git repository where `origin` has
