@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-25
+
 ### Added
 
 - **The web build** (`crates/learn-web`) — the whole GUI as a WebAssembly

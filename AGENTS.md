@@ -10,12 +10,15 @@ are the CLI for scripting/CI.
 
 ## Current status
 
-**v0.1.1.** Workspace split + GUI-first entry + FSRS
+**v0.2.0.** Workspace split + GUI-first entry + FSRS
 scheduler + M9 lessons + the pre-publish review pass (CLI parity commands,
 shared orphan pruning, WAL + busy timeout, local-day analytics, repo/doc
 hygiene) + Windows support and the CI / release pipelines (Linux-only
 render baselines, DECISIONS "Snapshot baselines") + the WASM web build
-(Trunk → GitHub Pages, DECISIONS "Web build") — details in `ROADMAP.md`.
+(Trunk → GitHub Pages, DECISIONS "Web build") + the session QoL features
+(infinite practice goal, "Show answer" aid, remembered course selection) +
+LaTeX rendering polish (baseline alignment, sharpness) and the
+`latex.toml` showcase — details in `ROADMAP.md`.
 Four crates:
 
 - **`crates/learn-core`** — the UI-agnostic core: course model, TOML
@@ -39,14 +42,15 @@ Four crates:
   GUI launch path (feature `gui`, **on by default**;
   `--no-default-features` builds headless).
 
-**303 tests** (theme builders, prefs/import/analytics, engine `study` +
+**311 tests** (theme builders, prefs/import/analytics, engine `study` +
 wall-clock sessions, FSRS scheduler invariants, the M8 adaptive practice
 feed, lesson read/unread tracking + lesson-prerequisite gating, orphan-row
 pruning, migration upgrade chains, double-submit/double-begin bookkeeping,
 spec-error + display-shuffle parsing, local-offset bucketing, the fast
 exercise cycle's auto-advance / submit-on-pick / auto-focus prefs, the
 reader's auto-mark edge triggers, locked-status badges, backup/restore
-round-trips, CLI functional round-trips, LaTeX raster downsampling +
+round-trips, narrow-window layout regressions, dialog + picker
+rendering, CLI functional round-trips, LaTeX raster downsampling +
 baseline metrics, GUI screen flow + headless render
 tests that compare PNG baselines), clippy-clean (default **and**
 `--no-default-features`).

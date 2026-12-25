@@ -3,10 +3,11 @@
 Implementation state and planned direction. Status legend:
 ✅ done · 🚧 in progress · ⏳ planned · 💭 backlog (open questions).
 
-Last updated: 2026-12-21 (render baselines Linux-only — the pixel
-comparison is an author-local act, CI/release run the render tests as
-smoke, the `Snapshots` workflow is gone and the release pipeline gained a
-test gate. Previously: v0.1.1 — Windows support with per-OS render
+Last updated: 2026-12-25 (v0.2.0 — the WASM web build on GitHub Pages,
+the infinite practice goal, the "Show answer" aid, remembered course
+selection, LaTeX baseline/sharpness fixes + the `latex.toml` showcase,
+the narrow-window layout fixes, render baselines Linux-only. Previously:
+v0.1.1 — Windows support with per-OS render
 baselines, the CI / release pipelines, rustfmt gate; the pre-publish
 review pass — CLI parity commands `backup`/`import`/
 `settings`, orphan-row pruning unified, WAL + busy timeout, local-day
