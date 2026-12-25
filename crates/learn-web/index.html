@@ -31,15 +31,8 @@
 <body>
     <canvas id="learn_canvas" tabindex="0"></canvas>
     <script>
-        // Debug aids: `?debug` paints a parse-time marker; any load-time
-        // failure paints its stack on the page (the headless render checks
-        // read them off a screenshot).
-        if (location.search.includes("debug")) {
-            document.body.insertAdjacentHTML(
-                "beforeend",
-                '<pre style="position:fixed;inset:0;margin:0;padding:8px;font:14px monospace">inline js: ok</pre>',
-            );
-        }
+        // Debug aid: any load-time failure paints its stack on the page
+        // (the headless render checks read them off a screenshot).
         window.addEventListener("error", (e) => {
             const pre = document.createElement("pre");
             pre.style.cssText = "position:fixed;inset:0;margin:0;padding:8px;font:12px monospace;white-space:pre-wrap";
@@ -52,14 +45,6 @@
             pre.textContent = "rejection: " + String(e.reason?.stack ?? e.reason);
             document.body.appendChild(pre);
         });
-        // `?shot=1`: hold the load event open a few seconds so headless
-        // screenshot runs capture the post-startup state (the headless
-        // render check uses this). The await needs a module — see below.
-    </script>
-    <script type="module">
-        if (location.search.includes("shot")) {
-            await new Promise((resolve) => setTimeout(resolve, 4000));
-        }
     </script>
 </body>
 </html>
