@@ -10,6 +10,10 @@ target = "index.html"
 # Require Cargo.lock to be up to date (CI reproducibility; the lockfile
 # is committed).
 locked = true
+# Relative asset URLs: the bundle works mounted anywhere — at the repo
+# root under `trunk serve`, and at the project Pages path
+# (/learn-app/) as deployed.
+public_url = "./"
 
 # Pin Binaryen's wasm-opt — trunk runs it on release builds (size +
 # speed) via the `data-wasm-opt` attribute in index.html. `version_133`

@@ -2206,6 +2206,14 @@ impl LearnApp {
 }
 
 impl eframe::App for LearnApp {
+    /// eframe's web runner downcasts through this (`WebRunner::app_mut`
+    /// panics without it — `learn-web`'s persistence timer calls it);
+    /// the native entry never touches it. Copy-paste from epi's docs.
+    #[cfg(target_arch = "wasm32")]
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.ensure_theme(&ctx);
