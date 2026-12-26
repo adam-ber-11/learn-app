@@ -127,6 +127,14 @@ cd crates/learn-web && trunk serve --port 8090   # dev build, hot reload
 - Pages-style check (the project base path): serve a directory holding
   `learn-app/` — a copy of `dist/` — e.g. `python3 -m http.server 8092`
   from there, then open `http://127.0.0.1:8092/learn-app/`.
+- **Reload the 8092 preview when you finish:** the standing server
+  (`python3 -m http.server 8092 --bind 127.0.0.1`, cwd `/tmp/pages-test`)
+  serves `/tmp/pages-test/learn-app/` — a copy of the web build. After
+  finishing GUI/web-affecting changes, rebuild the release bundle
+  (`trunk build --release` in `crates/learn-web`) and replace that copy
+  (`rm -rf /tmp/pages-test/learn-app && mkdir -p /tmp/pages-test/learn-app
+  && cp -r dist/. /tmp/pages-test/learn-app/`, restarting the server if
+  it is down) so `http://127.0.0.1:8092/learn-app/` shows the new work.
 - Browser quirks when verifying: the in-app Chromium has **no WebGL**
   (blank canvas; page logic still runs), headless Firefox stalls on fetch
   body reads under `--virtual-time-budget`. For real pixels use the
@@ -137,10 +145,10 @@ cd crates/learn-web && trunk serve --port 8090   # dev build, hot reload
 
 - **Git Safety:** You are working in a Git repository where `origin` has
   write access. Follow these rules strictly:
-  - **Do not alter repository state:** Never run commands that permanently
-    change the repository (e.g., committing, resetting, or deleting branches).
-  - **Local changes require permission:** Only modify the local repository
-    if the user explicitly asks you to.
+  - **Commit your own finished work freely:** committing is allowed (and
+    expected) without asking first — it is the *only* permanent repository
+    change you may make on your own. No resetting, deleting branches, or
+    other state changes unless the user asks for them.
   - **Never push:** Running `git push` or modifying the remote repository is
     strictly forbidden under any circumstances.
 - `learn-core`'s engine/grading/parse/model never import UI crates and never
