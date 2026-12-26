@@ -10,7 +10,7 @@ are the CLI for scripting/CI.
 
 ## Current status
 
-**v0.2.0.** Workspace split + GUI-first entry + FSRS
+**v0.2.1.** Workspace split + GUI-first entry + FSRS
 scheduler + M9 lessons + the pre-publish review pass (CLI parity commands,
 shared orphan pruning, WAL + busy timeout, local-day analytics, repo/doc
 hygiene) + Windows support and the CI / release pipelines (Linux-only
@@ -18,7 +18,9 @@ render baselines, DECISIONS "Snapshot baselines") + the WASM web build
 (Trunk → GitHub Pages, DECISIONS "Web build") + the session QoL features
 (infinite practice goal, "Show answer" aid, remembered course selection) +
 LaTeX rendering polish (baseline alignment, sharpness) and the
-`latex.toml` showcase — details in `ROADMAP.md`.
+`latex.toml` showcase + the compact small-display layout (bottom tab bar
+below 600 pt), the nav-column hide toggle and the small-window layout
+fixes — details in `ROADMAP.md`.
 Four crates:
 
 - **`crates/learn-core`** — the UI-agnostic core: course model, TOML

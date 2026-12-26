@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-26
+
 ### Added
 
 - **The compact small-display layout** — the GUI adapts to phones and
@@ -51,6 +53,9 @@ All notable changes to this project are documented here. The format follows
   doesn't fit the "N of M selected" count keeps row one while the
   "Select all" / "Select none" buttons drop onto their own
   right-aligned row instead of clipping at the panel edge.
+- **CI hardening** — the Pages workflow moves to the Node 24 action
+  majors, and the ubuntu runner segfault is fixed by running one
+  kittest harness at a time.
 
 ## [0.2.0] — 2026-12-25
 

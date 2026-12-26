@@ -3,7 +3,11 @@
 Implementation state and planned direction. Status legend:
 ✅ done · 🚧 in progress · ⏳ planned · 💭 backlog (open questions).
 
-Last updated: 2026-12-25 (v0.2.0 — the WASM web build on GitHub Pages,
+Last updated: 2026-12-26 (v0.2.1 — the compact small-display layout:
+bottom tab bar + icon-only theme switcher below 600/520 pt, the nav-column
+hide toggle, the small-window layout fixes for the lesson/reader/exercise
+headers, the Courses toolbar and the adaptive practice popup. Previously:
+v0.2.0 — the WASM web build on GitHub Pages,
 the infinite practice goal, the "Show answer" aid, remembered course
 selection, LaTeX baseline/sharpness fixes + the `latex.toml` showcase,
 the narrow-window layout fixes, render baselines Linux-only. Previously:

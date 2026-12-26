@@ -1,6 +1,6 @@
 [package]
 name = "learn-core"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.88"
 description = "UI-agnostic core of learn_app: course model, TOML loader, graders, FSRS engine, storage"
