@@ -239,10 +239,36 @@ pub fn lesson_row(
     action: Option<LessonAction>,
 ) -> LessonRowClick {
     let mut clicks = LessonRowClick::default();
-    // Reserve the trailing action's width (the Read/Close button plus,
-    // on read rows, the unread toggle) so a long title / tag row wraps
-    // *beside* the buttons instead of pushing them past the card edge.
-    let reserve = if action.is_some() { 130.0 } else { 0.0 } + if lesson.read { 36.0 } else { 0.0 };
+    // The trailing actions (the Read/Close button plus, on read rows,
+    // the unread toggle) keep a width-capped column *beside* them on
+    // wide rows — a long title wraps instead of pushing them past the
+    // card edge. When that cap would squeeze the title into a sliver
+    // the actions drop onto their own right-aligned row instead (the
+    // shared drop-down pattern).
+    const ACTIONS_ROW_MIN: f32 = 520.0;
+    let actions_own_row = ui.available_width() < ACTIONS_ROW_MIN;
+    let reserve = if actions_own_row || action.is_none() {
+        0.0
+    } else {
+        130.0 + if lesson.read { 36.0 } else { 0.0 }
+    };
+    let mut actions = |ui: &mut egui::Ui| {
+        // Right-to-left: the action button ends up rightmost, the
+        // unread toggle left of it.
+        if let Some((icon, label)) = action
+            && ui.small_button(format!("{icon}  {label}")).clicked()
+        {
+            clicks.action = true;
+        }
+        if lesson.read {
+            let resp = ui
+                .small_button(egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE)
+                .on_hover_text("Mark as unread");
+            if resp.clicked() {
+                clicks.unread = true;
+            }
+        }
+    };
     ui.horizontal(|ui| {
         lesson_badges(ui, p, lesson);
         ui.vertical(|ui| {
@@ -262,24 +288,19 @@ pub fn lesson_row(
                 }
             });
         });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            // Right-to-left: the action button ends up rightmost, the
-            // unread toggle left of it.
-            if let Some((icon, label)) = action
-                && ui.small_button(format!("{icon}  {label}")).clicked()
-            {
-                clicks.action = true;
-            }
-            if lesson.read {
-                let resp = ui
-                    .small_button(egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE)
-                    .on_hover_text("Mark as unread");
-                if resp.clicked() {
-                    clicks.unread = true;
-                }
-            }
-        });
+        if !actions_own_row {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                actions(ui);
+            });
+        }
     });
+    if actions_own_row {
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                actions(ui);
+            });
+        });
+    }
     clicks
 }
 

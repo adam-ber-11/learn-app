@@ -814,6 +814,24 @@ impl LearnApp {
         let is_new = ex.next.is_new;
         Self::card(&p).show(ui, |ui| {
             ui.set_width(ui.available_width());
+            // The course/id label wraps inside a width-capped column
+            // instead of running under the cluster; below the threshold
+            // the counters drop onto their own right-aligned row (the
+            // shared drop-down pattern).
+            const HEADER_SINGLE_ROW_MIN: f32 = 480.0;
+            const STATS_RESERVE: f32 = 240.0;
+            let single_row = ui.available_width() >= HEADER_SINGLE_ROW_MIN;
+            let label_reserve = if single_row { STATS_RESERVE } else { 120.0 };
+            let stats = |ui: &mut egui::Ui| {
+                // Practice goal progress ("12 / 20 exercises").
+                if let Some((done, target)) =
+                    self.engine.as_ref().and_then(|e| e.practice_progress())
+                {
+                    ui.weak(format!("{done} / {target} exercises"));
+                    ui.add_space(6.0);
+                }
+                ui.weak(format!("{} done · {} correct", self.attempts, self.correct));
+            };
             ui.horizontal(|ui| {
                 let (tag, color) = if ex.next.weak {
                     ("WEAK SPOT", p.wrong)
@@ -826,21 +844,29 @@ impl LearnApp {
                 };
                 charts::badge(ui, tag, color, &p);
                 ui.add_space(6.0);
-                ui.weak(format!("{course_title} · {ex_id}"));
+                ui.vertical(|ui| {
+                    ui.set_max_width((ui.available_width() - label_reserve).max(100.0));
+                    ui.add(
+                        egui::Label::new(RichText::new(format!("{course_title} · {ex_id}")).weak())
+                            .wrap(),
+                    );
+                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("End session").clicked() {
                         end_clicked = true;
                     }
-                    // Practice goal progress ("12 / 20 exercises").
-                    if let Some((done, target)) =
-                        self.engine.as_ref().and_then(|e| e.practice_progress())
-                    {
-                        ui.weak(format!("{done} / {target} exercises"));
-                        ui.add_space(6.0);
+                    if single_row {
+                        stats(ui);
                     }
-                    ui.weak(format!("{} done · {} correct", self.attempts, self.correct));
                 });
             });
+            if !single_row {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        stats(ui);
+                    });
+                });
+            }
         });
         if end_clicked {
             if let Some(engine) = &mut self.engine {

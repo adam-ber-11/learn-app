@@ -121,66 +121,89 @@ impl LearnApp {
         // The title column is width-capped to leave room for the action
         // buttons (Close + the mark button, plus the secondary "Mark as
         // unread" of a read *and* updated lesson): long titles wrap beside
-        // the buttons instead of sliding underneath them.
+        // the buttons instead of sliding underneath them. When that cap
+        // would squeeze the title into a sliver the buttons drop onto
+        // their own right-aligned row instead (the shared drop-down
+        // pattern).
         let actions_w = 280.0 + if read && updated { 140.0 } else { 0.0 };
         let title_w = (ui.available_width() - actions_w).max(120.0);
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_max_width(title_w);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(&lesson.title)
-                            .strong()
-                            .color(p.text)
-                            .size(16.0),
-                    );
-                    ui.label(RichText::new(format!("· {course_title}")).weak().size(15.0));
-                });
-                ui.add_space(2.0);
-                ui.horizontal_wrapped(|ui| {
-                    widgets::lesson_badges(ui, &p, &row);
-                    ui.add_space(4.0);
-                    ui.weak(format!("· {course_id} · {lesson_id}"));
+        let actions_own_row = ui.available_width() - actions_w < 240.0;
+        let title_column = |ui: &mut egui::Ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(&lesson.title)
+                        .strong()
+                        .color(p.text)
+                        .size(16.0),
+                );
+                ui.label(RichText::new(format!("· {course_title}")).weak().size(15.0));
+            });
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
+                widgets::lesson_badges(ui, &p, &row);
+                ui.add_space(4.0);
+                ui.weak(format!("· {course_id} · {lesson_id}"));
+            });
+        };
+        let mut actions = |ui: &mut egui::Ui| {
+            // Right-to-left: Close rightmost, the mark button left of
+            // it (the native picker's [primary][cancel] placement).
+            let close = ui.small_button(format!("{}  Close", egui_phosphor::regular::X));
+            if close.clicked() {
+                self.open_lesson(None);
+                return;
+            }
+            let already_read = read && !updated;
+            let label = if read && updated {
+                "Mark as read (refresh)"
+            } else if read {
+                "Mark as unread"
+            } else {
+                "Mark as read"
+            };
+            if widgets::primary_button(ui, &p, label, vec2(170.0, 28.0), true) {
+                self.set_lesson_read(course_id, lesson_id, !already_read);
+                if already_read {
+                    // A manual unmark consumes the auto-mark edge for
+                    // this open: the reader must be scrolled back off
+                    // the bottom (or reopened) to arm it again.
+                    self.read_auto_marked = true;
+                }
+            }
+            // A read *and updated* lesson's primary button refreshes
+            // the hash — unmarking stays reachable next to it.
+            if read && updated {
+                let resp = ui
+                    .add(egui::Button::new("Mark as unread").small())
+                    .on_hover_text("Drop the read row without refreshing the hash");
+                if resp.clicked() {
+                    self.set_lesson_read(course_id, lesson_id, false);
+                    self.read_auto_marked = true;
+                }
+            }
+        };
+        if actions_own_row {
+            title_column(ui);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    actions(ui);
                 });
             });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                // Right-to-left: Close rightmost, the mark button left of
-                // it (the native picker's [primary][cancel] placement).
-                let close = ui.small_button(format!("{}  Close", egui_phosphor::regular::X));
-                if close.clicked() {
-                    self.open_lesson(None);
-                    return;
-                }
-                let already_read = read && !updated;
-                let label = if read && updated {
-                    "Mark as read (refresh)"
-                } else if read {
-                    "Mark as unread"
-                } else {
-                    "Mark as read"
-                };
-                if widgets::primary_button(ui, &p, label, vec2(170.0, 28.0), true) {
-                    self.set_lesson_read(course_id, lesson_id, !already_read);
-                    if already_read {
-                        // A manual unmark consumes the auto-mark edge for
-                        // this open: the reader must be scrolled back off
-                        // the bottom (or reopened) to arm it again.
-                        self.read_auto_marked = true;
-                    }
-                }
-                // A read *and updated* lesson's primary button refreshes
-                // the hash — unmarking stays reachable next to it.
-                if read && updated {
-                    let resp = ui
-                        .add(egui::Button::new("Mark as unread").small())
-                        .on_hover_text("Drop the read row without refreshing the hash");
-                    if resp.clicked() {
-                        self.set_lesson_read(course_id, lesson_id, false);
-                        self.read_auto_marked = true;
-                    }
-                }
+        } else {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_max_width(title_w);
+                    title_column(ui);
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                    actions(ui);
+                });
             });
-        });
+        }
+        // The closure borrows `self` mutably; the body below borrows it
+        // too.
+        drop(actions);
         ui.add_space(8.0);
 
         // ---- body: fills the viewport, scrolls inside its panel

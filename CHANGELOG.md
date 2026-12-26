@@ -28,6 +28,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Small windows no longer squeeze text into slivers** — the lesson
+  rows (Read + Courses tabs), the reader's header and the exercise
+  header card use the shared drop-down pattern: when the trailing
+  buttons / counters would leave the title unreadable, the buttons drop
+  onto their own right-aligned row instead of capping the text column
+  (and the exercise header's course/id label wraps beside them).
 - **The Courses toolbar no longer trims on narrow windows** — the search
   field's fixed 320 pt width inflated the central panel's minimum and
   pushed the "Add course" button (and the Expand/Collapse group) off the

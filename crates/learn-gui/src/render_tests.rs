@@ -2071,6 +2071,10 @@ fn renders_the_reader_header_without_overlapping_the_actions() {
             "the title runs under the {label} button"
         );
     }
+    assert!(
+        title.width() > 200.0,
+        "the title keeps a readable width on a narrow window: {title:?}"
+    );
     snapshot(&mut harness, "read-header-narrow-light");
 
     learn_core::fs::remove_file(&db).ok();
@@ -2361,6 +2365,47 @@ fn renders_the_toolbars_on_a_narrow_window() {
     let _ = learn_core::fs::remove_file(&db);
 }
 
+/// Narrow-window regression (exercise header): the course/id label is
+/// width-capped and wraps, and the counters drop onto their own
+/// right-aligned row instead of running under the label and the
+/// End-session button (the shared drop-down pattern).
+#[test]
+fn renders_the_exercise_header_on_a_narrow_window() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("exercise-narrow");
+    let app = app(courses.clone(), db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(460.0, 640.0))
+        .build_eframe(|_cc| app);
+
+    let mut engine = Engine::new(courses, Some(&db))
+        .expect("engine")
+        .with_seed(3);
+    engine.begin_session().expect("begin");
+    let next = engine.next().expect("next").expect("first next");
+    harness.state_mut().phase = Phase::Exercising(Box::new(ExerciseUi::new(next)));
+    harness.step();
+    harness.step();
+
+    let label = harness.get_by_label_contains("· math-001").rect();
+    let end = harness.get_by_label_contains("End session").rect();
+    assert!(
+        !label.intersects(end),
+        "the course label runs under End session: {label:?} {end:?}"
+    );
+    let counters = harness.get_by_label_contains("done ·").rect();
+    assert!(
+        counters.top() >= label.bottom(),
+        "the counters drop onto their own row: {counters:?} vs {label:?}"
+    );
+    snapshot(&mut harness, "exercise-header-narrow-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 /// Narrow-window regression (the 640px Courses trim): the fixed-width
 /// search field used to inflate the central panel's minimum and push
 /// the Add button and the Expand/Collapse group off the canvas — the
@@ -2387,6 +2432,27 @@ fn renders_the_courses_toolbar_on_a_narrow_window() {
             "{label} trims off the canvas on a 640px window: {rect:?}"
         );
     }
+
+    // Expanded lesson rows: the trailing Read button drops onto its own
+    // row so the title keeps a readable width (the shared drop-down
+    // pattern — the reserve would squeeze it to a sliver).
+    harness.get_by_label_contains("Expand all").click();
+    harness.step();
+    harness.step();
+    let title = harness.get_by_label_contains("Anchor facts").rect();
+    let read_btn = harness
+        .query_all_by_label_contains(&format!("{}  Read", egui_phosphor::regular::BOOK_OPEN_TEXT))
+        .next()
+        .expect("a lesson Read button")
+        .rect();
+    assert!(
+        title.width() > 180.0,
+        "the lesson title keeps a readable width: {title:?}"
+    );
+    assert!(
+        read_btn.top() >= title.bottom(),
+        "the Read button drops below the lesson title: {read_btn:?} vs {title:?}"
+    );
 
     learn_core::fs::remove_file(&db).ok();
 }
