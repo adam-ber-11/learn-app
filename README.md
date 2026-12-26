@@ -25,8 +25,10 @@ browser). Workspace: `crates/learn-core` (UI-agnostic core) +
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layering, crate layout, storage schema, dependencies |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Locked design decisions and deliberately deferred open items |
 | [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) | Code/repo conventions and per-milestone definition of done |
-| [`docs/HISTORY.md`](docs/HISTORY.md) | Milestone history (M1 → M6c) — what shipped when |
+| [`docs/HISTORY.md`](docs/HISTORY.md) | Archived milestone detail (M1 → the v0.1.1 era) — what shipped when |
+| [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Local dev environment — Trunk/clang setup, the web preview servers, browser quirks |
 | [`ROADMAP.md`](ROADMAP.md) | Implementation state, milestone status, backlog |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes — Keep a Changelog format |
 | [`courses/`](courses/) | Fixture courses: `math.toml`, `english.toml`, `logic.toml`, `theory.toml`, `latex.toml` — together exercising every exercise kind, the lessons-only edge case and a LaTeX rendering showcase |
 
 ## Usage

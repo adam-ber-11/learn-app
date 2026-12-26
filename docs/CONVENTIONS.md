@@ -23,7 +23,7 @@ How the codebase is built and what "done" means.
   broken-fixture per rule — broken inputs live inline in the unit tests,
   next to the rule they break; whole *valid* courses live in `courses/`.
 
-## Definition of done (per milestone)
+## Definition of done (per milestone / feature)
 
 1. `cargo test --workspace` green, `cargo clippy --workspace --all-targets`
    clean — **and** `cargo clippy --workspace --all-targets
@@ -33,13 +33,9 @@ How the codebase is built and what "done" means.
 3. New behavior has at least one fixture-driven test.
 4. `docs/FORMAT.md` / `docs/DECISIONS.md` updated if the format or a decision
    changed.
-5. CI green (`.github/workflows/ci.yml`): `cargo fmt --check`, the headless
-   build, the workspace tests and both clippy configurations on Linux **and**
-   Windows (the render tests run with `LEARN_SNAPSHOTS=skip` — smoke only).
-   The PNG-baseline comparison is the local visual gate: `cargo test
-   -p learn-gui` compares against the committed Linux baselines,
-   `LEARN_SNAPSHOTS=overwrite` rebaselines them after an intended UI change
-   (DECISIONS "Snapshot baselines"). Date-dependent screens read
-   `LearnApp::now_utc()` / `local_offset()` (not `Utc::now()` /
-   `Local::now()`) so the render-test baselines stay pinned (DECISIONS
-   "Render-test clock").
+5. CI green — what the pipelines run: DECISIONS "CI & release". The
+   PNG-baseline comparison is the **local** visual gate (`LEARN_SNAPSHOTS`
+   semantics: DECISIONS "Snapshot baselines").
+6. Date-dependent screens read `LearnApp::now_utc()` / `local_offset()`
+   (not `Utc::now()` / `Local::now()`) so the render-test baselines stay
+   pinned (DECISIONS "Render-test clock").

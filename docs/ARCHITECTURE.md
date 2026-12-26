@@ -183,14 +183,13 @@ Settings reset shares the helper.
 `learn sessions delete` detaches the session's attempts (`session_id` ⇒
 NULL) unless `--purge` removes them too.
 
-`learn_app.db` inside the platform app-data directory (`$XDG_DATA_HOME/learn_app`
-on Linux, `~/Library/Application Support/learn_app` on macOS,
-`%APPDATA%\learn_app\data` on Windows; overridden by `--db` / `learn.toml`). Migrations: an ordered
-array of step functions behind `PRAGMA user_version`, no external migration
-crate. Settings → Data backs it up
-on top: a standalone database copy (`.db`, via the online backup API) or a full
-bundle (zip — database + course files + `manifest.json`); importing either
-restores, importing a JSON snapshot merges (see DECISIONS "Backup & restore").
+The database lives in the platform app-data directory (paths: README
+"Where data lives"; overridden by `--db` / `learn.toml`); no external
+migration crate. Backup & restore (Settings → Data and the CLI parity
+commands) cover three shapes: a standalone database copy (`.db`, online
+backup API), a full bundle (zip — database + course files +
+`manifest.json`) and a JSON snapshot (merge-import) — DECISIONS
+"Backup & restore".
 
 ## 4. FSRS specifics
 
@@ -243,26 +242,8 @@ restores, importing a JSON snapshot merges (see DECISIONS "Backup & restore").
 
 ## 6. Milestones
 
-1. **M1 model+loader+validate** — parse & lint; the fixture courses pass clean. ✅
-   *Riskiest piece is the format; build it first.*
-2. **M2 graders** — all 9 kinds, table-driven tests. ✅
-3. **M3 storage** — SQLite + migrations + staleness check. ✅
-4. **M4 engine+CLI session** — play a full session over stdin/stdout. ✅
-5. **M5 stats + export**. ✅
-6. **M5.5 CLI-UX** — config/paths (`--db`/`--courses`/`learn.toml`), recorded
-   sessions + `learn sessions`, stats table with due horizon + activity,
-   `learn reset`. ✅
-7. **M6 GUI** — native interface on top of the same engine API. ✅ M6a
-   (egui session view); M6b (style system + themes); M6c (dashboard,
-   progress tracker, course browser, history, settings, LaTeX).
-8. **M7 FSRS** — the `fsrs` crate replaces SM-2 (§4). ✅
-9. **M8 adaptive practice** — the weak-spot feed (§4) + courses-tab file
-   management + split export/backup. ✅
-10. **M9 lessons** — `[[lesson]]` tables, read/unread tracking, the Read
-    tab, lesson prerequisites. ✅
-11. **Pre-publish review** — CLI parity commands, shared orphan pruning,
-    WAL + busy timeout, local-day analytics, repo/doc hygiene. ✅
-    (`ROADMAP.md` records the details.)
-
-Each milestone ends green: `cargo test`, `cargo clippy`, the fixture
-courses validate.
+Milestone history lives outside this document:
+[`HISTORY.md`](HISTORY.md) archives the shipped milestones (M1 → the
+v0.1.1 era), `ROADMAP.md` carries the live implementation state and the
+backlog, and `CHANGELOG.md` holds the release notes. Each milestone ends
+green — the definition of done is in `CONVENTIONS.md`.

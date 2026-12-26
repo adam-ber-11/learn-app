@@ -200,6 +200,8 @@ fixture.
 
 ## 9. Future (format headroom, not v1)
 
+Scheduled in `ROADMAP.md` § Backlog.
+
 - `kind = "code"`: `stub`, `tests` (run via backend), `visible_tests`.
 - Optional `answer_format = "math"` hint so UIs may LaTeX-render answers.
 - Optional LLM-assisted grading flag on `free_text` (v2 candidate).
