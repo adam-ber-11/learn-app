@@ -2360,3 +2360,104 @@ fn renders_the_toolbars_on_a_narrow_window() {
     snapshot(&mut harness, "read-toolbar-narrow-light");
     let _ = learn_core::fs::remove_file(&db);
 }
+
+/// Narrow-window regression (the 640px Courses trim): the fixed-width
+/// search field used to inflate the central panel's minimum and push
+/// the Add button and the Expand/Collapse group off the canvas — the
+/// field shrinks with the window instead.
+#[test]
+fn renders_the_courses_toolbar_on_a_narrow_window() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("courses-narrow");
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(640.0, 640.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    snapshot(&mut harness, "courses-toolbar-narrow-640-light");
+    for label in ["Add course", "Collapse all", "Expand all"] {
+        let rect = harness.get_by_label_contains(label).rect();
+        assert!(
+            rect.max.x <= 640.0 && rect.min.x >= 0.0,
+            "{label} trims off the canvas on a 640px window: {rect:?}"
+        );
+    }
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// The header's nav toggle: on desktop widths it hides the left column
+/// (the bottom tab bar navigates while it is hidden) and shows it again;
+/// the choice persists per database. Hiding widens the content — the
+/// Courses search field grows with the freed column.
+#[test]
+fn the_nav_toggle_hides_and_restores_the_column() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("nav-hidden");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    let add_before = harness.get_by_label_contains("Add course").rect();
+
+    let toggle = |h: &mut Harness<LearnApp>| {
+        let glyph = if h.state().nav_hidden {
+            egui_phosphor::regular::CARET_RIGHT
+        } else {
+            egui_phosphor::regular::CARET_LEFT
+        };
+        // The course cards' expand chevrons are also CARET_RIGHTs — the
+        // header toggle is the topmost match.
+        let node = h
+            .query_all_by_label_contains(glyph)
+            .min_by(|a, b| {
+                a.rect()
+                    .center()
+                    .y
+                    .partial_cmp(&b.rect().center().y)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .expect("the header's nav toggle");
+        node.click();
+        // The click flips the flag mid-frame (the compact decision is
+        // made at frame start) — step once more so the shell relayouts.
+        h.step();
+        h.step();
+    };
+
+    toggle(&mut harness);
+    assert!(harness.state().nav_hidden, "the toggle hides the column");
+    // The column is gone: the bottom tab bar navigates (its labels are
+    // painted, not widgets) and the content keeps the full width — the
+    // toolbar shifts left into the freed column.
+    let add_hidden = harness.get_by_label_contains("Add course").rect();
+    assert!(
+        add_hidden.left() < add_before.left(),
+        "hiding the column must widen the content: {add_hidden:?} vs {add_before:?}"
+    );
+    snapshot(&mut harness, "courses-nav-hidden-light");
+
+    toggle(&mut harness);
+    assert!(
+        !harness.state().nav_hidden,
+        "the toggle restores the column"
+    );
+    let add_back = harness.get_by_label_contains("Add course").rect();
+    assert!(
+        (add_back.left() - add_before.left()).abs() < 1.0,
+        "restoring returns the width: {add_back:?} vs {add_before:?}"
+    );
+
+    learn_core::fs::remove_file(&db).ok();
+}

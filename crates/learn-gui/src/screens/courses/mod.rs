@@ -276,6 +276,14 @@ impl LearnApp {
         // [`widgets::expand_collapse_buttons`]).
         const TOOLBAR_SINGLE_ROW_MIN: f32 = 760.0;
         let single_row = widgets::toolbar_fits(ui, TOOLBAR_SINGLE_ROW_MIN);
+        // The search field shrinks with the window: a fixed 320pt desired
+        // width inflated the central panel's *minimum* on narrow windows
+        // and pushed the Add button (and everything right of it) off the
+        // canvas. The reserve is the magnifier + the gaps + the Add
+        // button; below the clamp the field stays readable and the row
+        // still fits.
+        const SEARCH_RESERVE: f32 = 152.0;
+        let search_width = (ui.available_width() - SEARCH_RESERVE).clamp(110.0, 320.0);
         let mut add_clicked = false;
         let mut expand_clicked = false;
         let mut collapse_clicked = false;
@@ -299,7 +307,7 @@ impl LearnApp {
             ui.add(
                 egui::TextEdit::singleline(&mut self.courses_query)
                     .hint_text("Search titles, ids, tags\u{2026}")
-                    .desired_width(320.0),
+                    .desired_width(search_width),
             );
             if !self.courses_query.is_empty()
                 && ui

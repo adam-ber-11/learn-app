@@ -21,9 +21,18 @@ All notable changes to this project are documented here. The format follows
   canvas with `viewport-fit=cover` safe-area padding. New render tests
   cover portrait (390×784) and landscape (844×390) phones; the
   narrow-window baselines are rebaselined against the compact shell.
+- **The nav column can be hidden** — a header toggle (left of the theme
+  switcher, desktop widths only) docks the left navigation away and the
+  bottom tab bar takes over; the choice persists per database like the
+  theme. Hiding the column hands its width to the content.
 
 ### Fixed
 
+- **The Courses toolbar no longer trims on narrow windows** — the search
+  field's fixed 320 pt width inflated the central panel's minimum and
+  pushed the "Add course" button (and the Expand/Collapse group) off the
+  canvas at ~640 px; the field now shrinks with the window down to a
+  readable minimum.
 - **The adaptive practice options card no longer clips on short
   windows** — the course list's height floor yields pixels to the card,
   and the card's contents scroll inside it when the window is too short

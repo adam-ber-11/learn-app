@@ -115,6 +115,10 @@ const MESSAGE_TTL: Duration = Duration::from_secs(5);
 /// none). Missing ⇒ every course selected (the pre-persistence default).
 const PREF_SELECTED_COURSES: &str = "selected_courses";
 
+/// "1" = the header toggle hid the left nav column (the bottom tab bar
+/// navigates while it is hidden).
+const PREF_NAV_HIDDEN: &str = "nav_hidden";
+
 /// The status banner drawn at the top of the central panel.
 ///
 /// `sticky` banners — the fast cycle's result toast — survive the TTL and
@@ -268,6 +272,9 @@ pub struct LearnApp {
     pub(crate) math_cache: Rc<RefCell<MathCache>>,
     pub(crate) palette: Palette,
     pub(crate) theme_pref: String,
+    /// The header toggle hid the left nav column (the bottom tab bar
+    /// takes over navigation while it is hidden); persisted per database.
+    pub(crate) nav_hidden: bool,
     pub(crate) theme: ThemeId,
     pub(crate) theme_applied: bool,
     /// The app icon uploaded once as the header mark (top-left).
@@ -422,6 +429,7 @@ impl LearnApp {
             math_cache: Rc::new(RefCell::new(MathCache::new())),
             palette: ThemeId::default().palette(),
             theme_pref: theme::SYSTEM.to_string(),
+            nav_hidden: false,
             theme: ThemeId::default(),
             theme_applied: false,
             icon_tex: None,
@@ -472,6 +480,7 @@ impl LearnApp {
             banner: None,
         };
         app.load_theme_pref();
+        app.load_nav_hidden();
         app.load_cycle_prefs();
         app.load_selected_courses();
         app
@@ -486,6 +495,27 @@ impl LearnApp {
         if let Ok(Some(value)) = SqlitePrefs::new(&conn).get(PREF_THEME) {
             self.theme_pref = value;
         }
+    }
+
+    /// Best-effort: read the persisted "nav column hidden" preference (a
+    /// broken/missing database simply keeps the column docked).
+    fn load_nav_hidden(&mut self) {
+        let Ok(conn) = learn_core::storage::open(&self.db_path) else {
+            return;
+        };
+        if let Ok(Some(v)) = SqlitePrefs::new(&conn).get(PREF_NAV_HIDDEN) {
+            self.nav_hidden = matches!(v.trim(), "1" | "true");
+        }
+    }
+
+    /// The header toggle: hide the left nav column (the bottom tab bar
+    /// takes over navigation while it is hidden) and show it again.
+    /// Persisted per database, like the theme preference.
+    fn toggle_nav_hidden(&mut self) {
+        self.nav_hidden = !self.nav_hidden;
+        let value = if self.nav_hidden { "1" } else { "0" };
+        let _: Result<(), _> =
+            self.with_conn(|conn| Ok(SqlitePrefs::new(conn).set(PREF_NAV_HIDDEN, value)?));
     }
 
     /// Best-effort: read the persisted fast-cycle preferences (a
@@ -1114,8 +1144,10 @@ impl eframe::App for LearnApp {
         let p = self.palette;
         // The compact-layout switch (phones / very narrow windows): the
         // nav becomes a bottom tab bar and the header's theme switcher
-        // goes icon-only. Desktop widths keep the classic shell.
-        let compact = ui.available_width() < COMPACT_WIDTH;
+        // goes icon-only. Desktop widths keep the classic shell — unless
+        // the header toggle hid the column (then the bottom bar
+        // navigates and the content keeps the full width).
+        let compact = ui.available_width() < COMPACT_WIDTH || self.nav_hidden;
         let compact_theme = ui.available_width() < COMPACT_THEME_WIDTH;
 
         // ---- file-dialog results (wasm delivers them through channels —
@@ -1161,7 +1193,30 @@ impl eframe::App for LearnApp {
                         ui.weak("· study sessions");
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // RTL: the theme switcher stays rightmost, the
+                        // nav toggle lands left of it. The toggle shows
+                        // whenever the column could exist — including
+                        // while it is hidden, which is how it comes back.
                         self.theme_switcher(ui, &ctx, compact_theme);
+                        if !compact || self.nav_hidden {
+                            let glyph = if self.nav_hidden {
+                                egui_phosphor::regular::CARET_RIGHT
+                            } else {
+                                egui_phosphor::regular::CARET_LEFT
+                            };
+                            let tooltip = if self.nav_hidden {
+                                "Show the navigation column"
+                            } else {
+                                "Hide the navigation column"
+                            };
+                            if ui
+                                .small_button(RichText::new(glyph).size(15.0))
+                                .on_hover_text(tooltip)
+                                .clicked()
+                            {
+                                self.toggle_nav_hidden();
+                            }
+                        }
                     });
                 });
             });
