@@ -1146,8 +1146,13 @@ impl eframe::App for LearnApp {
         // nav becomes a bottom tab bar and the header's theme switcher
         // goes icon-only. Desktop widths keep the classic shell — unless
         // the header toggle hid the column (then the bottom bar
-        // navigates and the content keeps the full width).
-        let compact = ui.available_width() < COMPACT_WIDTH || self.nav_hidden;
+        // navigates and the content keeps the full width). The width
+        // half is tracked separately: the header's nav toggle only
+        // exists while the column could actually appear — in the
+        // width-driven compact layout the bottom bar navigates no
+        // matter what the pref says.
+        let width_compact = ui.available_width() < COMPACT_WIDTH;
+        let compact = width_compact || self.nav_hidden;
         let compact_theme = ui.available_width() < COMPACT_THEME_WIDTH;
 
         // ---- file-dialog results (wasm delivers them through channels —
@@ -1194,11 +1199,15 @@ impl eframe::App for LearnApp {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // RTL: the theme switcher stays rightmost, the
-                        // nav toggle lands left of it. The toggle shows
-                        // whenever the column could exist — including
-                        // while it is hidden, which is how it comes back.
+                        // nav toggle lands left of it. Desktop widths
+                        // show it whenever the column could exist —
+                        // including while it is hidden, which is how it
+                        // comes back. In the compact layout the bottom
+                        // tab bar navigates, so the toggle is gone: the
+                        // column can't appear at that width, and a click
+                        // on it would do nothing.
                         self.theme_switcher(ui, &ctx, compact_theme);
-                        if !compact || self.nav_hidden {
+                        if !width_compact {
                             let glyph = if self.nav_hidden {
                                 egui_phosphor::regular::CARET_RIGHT
                             } else {

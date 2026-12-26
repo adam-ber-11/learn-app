@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The dead expand button no longer lingers in the compact layout** —
+  the header's nav-column toggle now only appears at desktop widths:
+  below 600 pt the bottom tab bar navigates regardless of the
+  persisted hidden-column pref, so collapsing at a wide width and then
+  shrinking the window no longer leaves a `>` button that could not
+  bring the column back anyway.
+
 ## [0.2.1] — 2026-12-26
 
 ### Added

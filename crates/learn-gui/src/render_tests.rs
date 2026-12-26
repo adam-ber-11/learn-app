@@ -2527,3 +2527,39 @@ fn the_nav_toggle_hides_and_restores_the_column() {
 
     learn_core::fs::remove_file(&db).ok();
 }
+
+/// The nav toggle is a desktop-width affordance: in the width-driven
+/// compact layout the bottom tab bar navigates regardless of the
+/// persisted pref, so a `nav_hidden` database (collapsed at a wide
+/// width, then the window shrunk) must not leave the dead expand
+/// button in the header — the column can't appear at that width.
+#[test]
+fn the_nav_toggle_is_gone_in_compact_layout() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("nav-hidden-compact");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(460.0, 640.0))
+        .build_eframe(|_cc| app);
+    // The persisted hidden-column pref on a phone-width window: the
+    // bottom bar navigates and the header carries no toggle. (The
+    // Exercise picker paints no carets of its own, so any
+    // CARET_RIGHT match would be the header's expand button.)
+    harness.state_mut().screen = Screen::Exercise;
+    harness.state_mut().nav_hidden = true;
+    harness.step();
+    harness.step();
+    assert!(
+        harness
+            .query_all_by_label_contains(egui_phosphor::regular::CARET_RIGHT)
+            .next()
+            .is_none(),
+        "the dead expand button must not linger in the compact layout"
+    );
+
+    learn_core::fs::remove_file(&db).ok();
+}
