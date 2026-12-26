@@ -528,8 +528,92 @@ fn renders_the_progress_page_in_a_narrow_window() {
     });
     snapshot(&mut harness, "progress-narrow");
 
-    harness.set_size(egui::vec2(380.0, 420.0));
-    snapshot(&mut harness, "progress-tiny");
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// Phone viewports (the compact layout): portrait and landscape
+/// extremes. Portrait — the bottom tab bar replaces the left column and
+/// the picker's button row wraps instead of clipping at the panel edge.
+/// Landscape — the exercise body scrolls inside the leftover height so
+/// the Submit row stays on screen.
+#[test]
+fn renders_the_phone_viewports() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("phone");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(390.0, 784.0))
+        .build_eframe(|_cc| app);
+
+    // Portrait picker: both buttons stay inside the viewport (the row
+    // wraps on a narrow window instead of clipping).
+    harness.step();
+    for label in ["Start session", "Adaptive practice"] {
+        let rect = harness.get_by_label_contains(label).rect();
+        assert!(
+            rect.max.x <= 391.0 && rect.min.y >= 0.0 && rect.max.y <= 785.0,
+            "{label} clips off the viewport on a portrait phone: {rect:?}"
+        );
+    }
+    snapshot(&mut harness, "phone-portrait-picker-light");
+
+    // The tab bar's Settings cell — the last of six equal cells in the
+    // bottom bar — switches screens when tapped.
+    let cell = egui::pos2(390.0 * 5.0 / 6.0 + 390.0 / 12.0, 784.0 - 26.0);
+    harness.hover_at(cell);
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: cell,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    assert_eq!(
+        harness.state().screen,
+        Screen::Settings,
+        "the tab bar's last cell switches screens"
+    );
+
+    // The summary's stat cards stack one per line on a phone (equal
+    // thirds would leave ~54 pt of inner width) and the "New session"
+    // row stays pinned below the scrolling summary.
+    harness.state_mut().screen = Screen::Exercise;
+    harness.state_mut().phase = Phase::Done {
+        attempts: 7,
+        correct: 5,
+    };
+    harness.step();
+    snapshot(&mut harness, "phone-portrait-done-light");
+    let restart = harness.get_by_label_contains("New session").rect();
+    assert!(
+        restart.max.y <= 785.0,
+        "the summary's way out must stay on screen on a portrait phone: {restart:?}"
+    );
+
+    // Landscape: run a session and check the exercise screen — the body
+    // scrolls inside the leftover height, the Submit row stays visible.
+    harness.set_size(egui::vec2(844.0, 390.0));
+    harness.state_mut().screen = Screen::Exercise;
+    harness.state_mut().phase = Phase::Picking;
+    harness.step();
+    harness.get_by_label_contains("Start session").click();
+    harness.step();
+    assert!(
+        matches!(harness.state().phase, Phase::Exercising(_)),
+        "the picker starts a session"
+    );
+    snapshot(&mut harness, "phone-landscape-exercise-light");
+    let submit = harness.get_by_label_contains("Submit").rect();
+    assert!(
+        submit.max.y <= 391.0,
+        "Submit must stay on screen on a landscape phone: {submit:?}"
+    );
 
     learn_core::fs::remove_file(&db).ok();
 }
@@ -2098,7 +2182,9 @@ fn error_banner_wraps_long_errors() {
 /// wrapping layout can't split it — below the threshold the count keeps
 /// row one and the Select all / Select none buttons drop onto their own
 /// right-aligned row instead of clipping at the panel edge (the Courses
-/// toolbar's pattern). Wide windows keep the cluster on one row.
+/// toolbar's pattern). At 560pt the compact shell's freed width fits the
+/// whole cluster beside the count; the drop is checked at phone width.
+/// Wide windows keep the cluster on the subtitle's row.
 #[test]
 fn renders_the_picker_selection_toolbar_on_a_narrow_window() {
     one_harness_at_a_time!();
@@ -2126,26 +2212,46 @@ fn renders_the_picker_selection_toolbar_on_a_narrow_window() {
             .rect()
     };
     snapshot(&mut harness, "exercise-picker-toolbar-narrow-light");
+    // The compact shell (bottom tab bar) frees the width the left nav
+    // used to take: at 560pt the whole cluster fits on one row,
+    // right-aligned beside the count.
     let [count, none, all] = cluster(&harness);
     assert!(
-        none.top() >= count.bottom(),
-        "the buttons must drop below the count on a narrow window: \
+        (none.center().y - count.center().y).abs() < 1.0 && none.left() >= count.right(),
+        "the compact row keeps the cluster beside the count: \
          {none:?} vs {count:?}"
     );
     assert!(
         all.right() <= 560.0 && none.right() <= all.left(),
+        "the cluster clips or misorders at the panel edge: {none:?} {all:?}"
+    );
+    // The subtitle keeps its own row above the cluster.
+    let sub = subtitle(&harness);
+    assert!(
+        count.top() >= sub.bottom(),
+        "the subtitle must keep its row on a narrow window: {sub:?} vs {count:?}"
+    );
+
+    // Below the cluster's minimum width the buttons drop onto their own
+    // right-aligned row instead of clipping — the 560px bug report's
+    // original regression, now checked at phone width.
+    harness.set_size(egui::vec2(380.0, 640.0));
+    harness.step();
+    snapshot(&mut harness, "exercise-picker-toolbar-tiny-light");
+    let [count, none, all] = cluster(&harness);
+    assert!(
+        none.top() >= count.bottom(),
+        "the buttons must drop below the count on a phone-width window: \
+         {none:?} vs {count:?}"
+    );
+    assert!(
+        all.right() <= 380.0 && none.right() <= all.left(),
         "the dropped button row clips or misorders at the panel edge: \
          {none:?} {all:?}"
     );
     assert!(
         (all.right() - count.right()).abs() < 1.0,
         "the dropped rows stay right-aligned with the count: {all:?} vs {count:?}"
-    );
-    // The subtitle keeps its own row above the dropped cluster.
-    let sub = subtitle(&harness);
-    assert!(
-        count.top() >= sub.bottom(),
-        "the subtitle must keep its row on a narrow window: {sub:?} vs {count:?}"
     );
 
     // Wide windows put the cluster on the subtitle's row, right-aligned

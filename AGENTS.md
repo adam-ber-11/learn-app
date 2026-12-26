@@ -42,14 +42,15 @@ Four crates:
   GUI launch path (feature `gui`, **on by default**;
   `--no-default-features` builds headless).
 
-**313 tests** (theme builders, prefs/import/analytics, engine `study` +
+**314 tests** (theme builders, prefs/import/analytics, engine `study` +
 wall-clock sessions, FSRS scheduler invariants, the M8 adaptive practice
 feed, lesson read/unread tracking + lesson-prerequisite gating, orphan-row
 pruning, migration upgrade chains, double-submit/double-begin bookkeeping,
 spec-error + display-shuffle parsing, local-offset bucketing, the fast
 exercise cycle's auto-advance / submit-on-pick / auto-focus prefs, the
 reader's auto-mark edge triggers, locked-status badges, backup/restore
-round-trips, narrow-window layout regressions, dialog + picker
+round-trips, narrow-window layout regressions, phone-viewport
+(portrait/landscape) compact-layout tests, dialog + picker
 rendering, CLI functional round-trips, LaTeX raster downsampling +
 baseline metrics, GUI screen flow + headless render
 tests that compare PNG baselines), clippy-clean (default **and**

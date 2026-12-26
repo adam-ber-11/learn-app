@@ -533,6 +533,13 @@ no migrations owed:
   stays manual.
 - **rustfmt**: one-time workspace reformat (191 spots); CI gates on
   `cargo fmt --check` from now on.
+- **Compact small-display layout**: below 600 pt of window width the nav
+  column becomes a bottom tab bar and the header's theme switcher an
+  icon-only combo below 520 pt; the picker's action row wraps and the
+  summary's stat cards stack on narrow windows, and the session bodies
+  scroll inside the leftover height on short ones so their action rows
+  stay pinned. Desktop widths keep the classic shell; render tests cover
+  portrait + landscape phones. CHANGELOG `[Unreleased]`.
 - **Docs**: README/AGENTS/DECISIONS/ARCHITECTURE state the Windows data dir
   (`%APPDATA%\learn_app\data`); DECISIONS gains locked rows (Linux display
   backends, render-test clock, CI & release); CONVENTIONS' definition of done

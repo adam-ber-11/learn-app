@@ -59,6 +59,28 @@ pub enum Screen {
     Settings,
 }
 
+/// The nav destinations in order — the left column (desktop) and the
+/// compact bottom tab bar (phones) iterate this same list.
+const SCREENS: [Screen; 6] = [
+    Screen::Exercise,
+    Screen::Read,
+    Screen::Progress,
+    Screen::Courses,
+    Screen::History,
+    Screen::Settings,
+];
+
+/// Below this window width the shell goes **compact**: the left nav
+/// column becomes a bottom tab bar (the mobile convention) and the wide
+/// row layouts on the session screens stack. Desktop widths keep the
+/// classic shell untouched.
+const COMPACT_WIDTH: f32 = 600.0;
+
+/// Below this width the header's theme switcher collapses to an
+/// icon-only combo box — the labelled one is 190 pt wide, more than
+/// half of a phone header.
+const COMPACT_THEME_WIDTH: f32 = 520.0;
+
 impl Screen {
     /// `(icon, label)` for the nav.
     fn nav_item(self) -> (&'static str, &'static str) {
@@ -788,49 +810,118 @@ impl LearnApp {
     }
 
     /// The header's theme switcher: persist the choice and re-apply.
-    fn theme_switcher(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    /// The compact nav (phones): a **bottom tab bar** — one equal cell
+    /// per screen, icon over a small label, the selected cell tinted.
+    /// Same navigation as the left column, in the mobile convention's
+    /// place; the cells are painted (not widgets) so the bar stays a
+    /// single flat strip, and each cell's click target spans it whole.
+    fn compact_nav(&mut self, ui: &mut egui::Ui) -> Option<Screen> {
+        let p = self.palette;
+        let mut picked = None;
+        // Distinct id salt from the desktop column's `Panel::left("nav")`:
+        // a panel's persisted `PanelState` is keyed by id alone (the side
+        // is not part of it), so sharing "nav" would let the bottom bar's
+        // full-width rect leak into the left column's width on the next
+        // wide frame.
+        egui::Panel::bottom("nav-compact")
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(p.panel_fill)
+                    .inner_margin(egui::Margin::symmetric(6, 5)),
+            )
+            .show(ui, |ui| {
+                let cell = ui.available_width() / SCREENS.len() as f32;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    for screen in SCREENS {
+                        let (icon, label) = screen.nav_item();
+                        let selected = self.screen == screen;
+                        let (rect, response) =
+                            ui.allocate_exact_size(egui::vec2(cell, 42.0), egui::Sense::click());
+                        let fg = if selected { p.accent } else { p.weak_text };
+                        if selected {
+                            ui.painter().rect_filled(
+                                rect.shrink(3.0),
+                                CornerRadius::same(8),
+                                charts::mix(p.panel_fill, p.accent, 0.16),
+                            );
+                        }
+                        // Icon over label, both centred in the cell
+                        // (`Painter::text` takes a FontId, not a RichText).
+                        ui.painter().text(
+                            egui::pos2(rect.center().x, rect.top() + 14.0),
+                            egui::Align2::CENTER_CENTER,
+                            icon,
+                            egui::FontId::proportional(15.0),
+                            fg,
+                        );
+                        ui.painter().text(
+                            egui::pos2(rect.center().x, rect.bottom() - 10.0),
+                            egui::Align2::CENTER_CENTER,
+                            label,
+                            egui::FontId::proportional(10.0),
+                            fg,
+                        );
+                        if response.clicked() {
+                            picked = Some(screen);
+                        }
+                    }
+                });
+            });
+        picked
+    }
+
+    fn theme_switcher(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, compact: bool) {
         let current = if self.theme_pref == theme::SYSTEM {
             "Follow system".to_string()
         } else {
             ThemeId::from_name(&self.theme_pref)
                 .map_or_else(|| "Follow system".into(), |id| id.label().to_string())
         };
-        egui::ComboBox::from_id_salt("theme-switcher")
-            .selected_text(RichText::new(format!(
-                "{}  {current}",
-                egui_phosphor::regular::PALETTE
-            )))
-            .width(190.0)
-            .show_ui(ui, |ui| {
+        let combo = egui::ComboBox::from_id_salt("theme-switcher");
+        // Narrow headers: the palette glyph alone — the labelled combo
+        // (190 pt) would eat half of a phone's header row.
+        let combo = if compact {
+            combo.selected_text(egui::RichText::new(egui_phosphor::regular::PALETTE).size(15.0))
+        } else {
+            combo
+                .selected_text(egui::RichText::new(format!(
+                    "{}  {current}",
+                    egui_phosphor::regular::PALETTE
+                )))
+                .width(190.0)
+        };
+        combo.show_ui(ui, |ui| {
+            if ui
+                .selectable_label(
+                    self.theme_pref == theme::SYSTEM,
+                    RichText::new(format!(
+                        "{}  Follow system",
+                        egui_phosphor::regular::MONITOR
+                    )),
+                )
+                .clicked()
+            {
+                self.set_theme_pref(ctx, theme::SYSTEM.to_string());
+            }
+            ui.separator();
+            for id in ThemeId::ALL {
                 if ui
                     .selectable_label(
-                        self.theme_pref == theme::SYSTEM,
+                        self.theme_pref == id.name(),
                         RichText::new(format!(
-                            "{}  Follow system",
-                            egui_phosphor::regular::MONITOR
+                            "{}  {}",
+                            egui_phosphor::regular::PAINT_BRUSH,
+                            id.label()
                         )),
                     )
                     .clicked()
                 {
-                    self.set_theme_pref(ctx, theme::SYSTEM.to_string());
+                    self.set_theme_pref(ctx, id.name().to_string());
                 }
-                ui.separator();
-                for id in ThemeId::ALL {
-                    if ui
-                        .selectable_label(
-                            self.theme_pref == id.name(),
-                            RichText::new(format!(
-                                "{}  {}",
-                                egui_phosphor::regular::PAINT_BRUSH,
-                                id.label()
-                            )),
-                        )
-                        .clicked()
-                    {
-                        self.set_theme_pref(ctx, id.name().to_string());
-                    }
-                }
-            });
+            }
+        });
     }
 
     fn set_theme_pref(&mut self, ctx: &egui::Context, pref: String) {
@@ -1021,6 +1112,11 @@ impl eframe::App for LearnApp {
         let ctx = ui.ctx().clone();
         self.ensure_theme(&ctx);
         let p = self.palette;
+        // The compact-layout switch (phones / very narrow windows): the
+        // nav becomes a bottom tab bar and the header's theme switcher
+        // goes icon-only. Desktop widths keep the classic shell.
+        let compact = ui.available_width() < COMPACT_WIDTH;
+        let compact_theme = ui.available_width() < COMPACT_THEME_WIDTH;
 
         // ---- file-dialog results (wasm delivers them through channels —
         // see `dialogs`; native dialogs resolve synchronously and never
@@ -1065,53 +1161,54 @@ impl eframe::App for LearnApp {
                         ui.weak("· study sessions");
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.theme_switcher(ui, &ctx);
+                        self.theme_switcher(ui, &ctx, compact_theme);
                     });
                 });
             });
 
         // ---- nav
-        egui::Panel::left("nav")
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(p.panel_fill)
-                    .inner_margin(egui::Margin::symmetric(10, 10)),
-            )
-            .show(ui, |ui| {
-                ui.add_space(4.0);
-                for screen in [
-                    Screen::Exercise,
-                    Screen::Read,
-                    Screen::Progress,
-                    Screen::Courses,
-                    Screen::History,
-                    Screen::Settings,
-                ] {
-                    let (icon, label) = screen.nav_item();
-                    let selected = self.screen == screen;
-                    let text = RichText::new(format!("{icon}   {label}"));
-                    let text = if selected {
-                        text.color(p.accent).strong()
-                    } else {
-                        text
-                    };
-                    // Full-width nav rows: same selectable look, but the
-                    // click target (and selection background) spans the
-                    // whole column via `Button::min_size`.
-                    let width = ui.available_width();
-                    let button =
-                        egui::Button::selectable(selected, text).min_size(egui::vec2(width, 0.0));
-                    if ui.add(button).clicked() {
-                        self.screen = screen;
-                        self.dismiss_message(); // tab switch dismisses the banner
+        if compact {
+            // Phones: a bottom tab bar instead of the left column.
+            if let Some(screen) = self.compact_nav(ui) {
+                self.screen = screen;
+                self.dismiss_message(); // tab switch dismisses the banner
+            }
+        } else {
+            egui::Panel::left("nav")
+                .resizable(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(p.panel_fill)
+                        .inner_margin(egui::Margin::symmetric(10, 10)),
+                )
+                .show(ui, |ui| {
+                    ui.add_space(4.0);
+                    for screen in SCREENS {
+                        let (icon, label) = screen.nav_item();
+                        let selected = self.screen == screen;
+                        let text = RichText::new(format!("{icon}   {label}"));
+                        let text = if selected {
+                            text.color(p.accent).strong()
+                        } else {
+                            text
+                        };
+                        // Full-width nav rows: same selectable look, but the
+                        // click target (and selection background) spans the
+                        // whole column via `Button::min_size`.
+                        let width = ui.available_width();
+                        let button = egui::Button::selectable(selected, text)
+                            .min_size(egui::vec2(width, 0.0));
+                        if ui.add(button).clicked() {
+                            self.screen = screen;
+                            self.dismiss_message(); // tab switch dismisses the banner
+                        }
+                        ui.add_space(2.0);
                     }
-                    ui.add_space(2.0);
-                }
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                    ui.weak(format!("v{}", env!("CARGO_PKG_VERSION")));
+                    ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                        ui.weak(format!("v{}", env!("CARGO_PKG_VERSION")));
+                    });
                 });
-            });
+        }
 
         // ---- central
         egui::CentralPanel::default().show(ui, |ui| {

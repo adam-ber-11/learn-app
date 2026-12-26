@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The compact small-display layout** — the GUI adapts to phones and
+  extreme aspect ratios without touching the desktop shell: below 600 pt
+  of window width the left nav column becomes a **bottom tab bar**
+  (icon-over-label cells, the selected one tinted) and the header's theme
+  switcher collapses to an icon-only combo below 520 pt; the Exercise
+  picker's start/practice row wraps onto its own line instead of clipping
+  at the panel edge; the session summary's stat cards stack one per line
+  instead of equal thirds; and the exercise / feedback / summary bodies
+  scroll inside the leftover height so their action rows stay pinned on
+  short (landscape-phone) viewports. The web shell follows suit: a `100dvh`
+  canvas with `viewport-fit=cover` safe-area padding. New render tests
+  cover portrait (390×784) and landscape (844×390) phones; the
+  narrow-window baselines are rebaselined against the compact shell.
+
 ### Fixed
 
 - **The adaptive practice options card no longer clips on short

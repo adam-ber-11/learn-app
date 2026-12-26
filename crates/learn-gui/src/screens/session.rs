@@ -510,12 +510,22 @@ impl LearnApp {
         // below), so short windows scroll the card instead of clipping it.
         const BUTTON_ROW_RESERVE: f32 = 56.0;
         const PRACTICE_CARD_RESERVE: f32 = 210.0;
+        // The button row needs 356 pt side by side (170 + 6 + 180); below
+        // that it wraps onto two rows, and the reserve grows to cover
+        // both so the list's scroll area still leaves room for them.
+        const BUTTONS_SIDE_BY_SIDE: f32 = 372.0;
+        const BUTTON_ROW_RESERVE_WRAPPED: f32 = 100.0;
         let options_reserve = if self.practice_open {
             PRACTICE_CARD_RESERVE
         } else {
             0.0
         };
-        let bottom_reserve = BUTTON_ROW_RESERVE + options_reserve;
+        let buttons_reserve = if ui.available_width() < BUTTONS_SIDE_BY_SIDE {
+            BUTTON_ROW_RESERVE_WRAPPED
+        } else {
+            BUTTON_ROW_RESERVE
+        };
+        let bottom_reserve = buttons_reserve + options_reserve;
         let available = ui.available_height();
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -641,7 +651,10 @@ impl LearnApp {
         let mut start = false;
         let mut practice_click = false;
         let mut enter = false;
-        ui.horizontal(|ui| {
+        // Wrapped, not `horizontal`: on narrow windows the practice
+        // button drops onto its own row instead of clipping at the
+        // panel edge (the reserve above already accounts for it).
+        ui.horizontal_wrapped(|ui| {
             let any = self.selected.iter().any(|&b| b);
             let (fill, fg) = if any {
                 (p.accent, p.on_accent)
@@ -951,72 +964,84 @@ impl LearnApp {
         }
 
         // ---- body card: prompt + per-kind widgets + hints.
+        // Short viewports (landscape phones): the body scrolls inside
+        // the leftover height instead of pushing the submit row below
+        // the fold — the picker's reserve pattern. `auto_shrink([false,
+        // true])` keeps the area at content height while it fits, so
+        // tall desktop windows are unchanged.
+        const BODY_RESERVE: f32 = 56.0;
+        let body_room = (ui.available_height() - BODY_RESERVE).max(96.0);
         let flashcard = matches!(ex.next.exercise.kind, ExerciseKind::Flashcard { .. });
         let mut mouse_pick = false;
-        Self::card(&p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            if ex.next.exercise.prompt.is_some() {
-                // `{{slot}}` markers render as blanks, not the raw template.
-                let shown = ex.next.exercise.display_prompt();
-                self.markdown(ui, &shown);
-                ui.add_space(6.0);
-            }
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, true])
+            .max_height(body_room)
+            .show(ui, |ui| {
+                Self::card(&p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if ex.next.exercise.prompt.is_some() {
+                        // `{{slot}}` markers render as blanks, not the raw template.
+                        let shown = ex.next.exercise.display_prompt();
+                        self.markdown(ui, &shown);
+                        ui.add_space(6.0);
+                    }
 
-            mouse_pick = widgets::exercise_widgets(
-                ui,
-                self,
-                &ex.next.exercise,
-                Self::display_of(&ex.next),
-                &mut ex.inputs,
-                &mut ex.flashcard_revealed,
-                &mut ex.focus_pending,
-            );
+                    mouse_pick = widgets::exercise_widgets(
+                        ui,
+                        self,
+                        &ex.next.exercise,
+                        Self::display_of(&ex.next),
+                        &mut ex.inputs,
+                        &mut ex.flashcard_revealed,
+                        &mut ex.focus_pending,
+                    );
 
-            // Hints: each click reveals the next one; a used hint downgrades
-            // the rating (engine-side, ARCHITECTURE §4).
-            let hints = &ex.next.exercise.hints;
-            if ex.hints_used < hints.len() {
-                ui.add_space(8.0);
-                let label = format!(
-                    "{}  Hint ({}/{})",
-                    egui_phosphor::regular::LIGHTNING,
-                    ex.hints_used + 1,
-                    hints.len()
-                );
-                if ui.small_button(label).clicked() || want.hint {
-                    ex.hints_used += 1;
-                }
-            }
-            for hint in &hints[..ex.hints_used] {
-                ui.add_space(6.0);
-                self.markdown(ui, hint);
-            }
+                    // Hints: each click reveals the next one; a used hint downgrades
+                    // the rating (engine-side, ARCHITECTURE §4).
+                    let hints = &ex.next.exercise.hints;
+                    if ex.hints_used < hints.len() {
+                        ui.add_space(8.0);
+                        let label = format!(
+                            "{}  Hint ({}/{})",
+                            egui_phosphor::regular::LIGHTNING,
+                            ex.hints_used + 1,
+                            hints.len()
+                        );
+                        if ui.small_button(label).clicked() || want.hint {
+                            ex.hints_used += 1;
+                        }
+                    }
+                    for hint in &hints[..ex.hints_used] {
+                        ui.add_space(6.0);
+                        self.markdown(ui, hint);
+                    }
 
-            // Show-answer aid: reveals the canonical answer without
-            // grading (kinds without one — free text, flashcards — skip
-            // it; flashcards reveal through their own button).
-            let canonical = learn_core::engine::session::correct_answer(&ex.next.exercise);
-            if let Some(answer) = &canonical {
-                ui.add_space(8.0);
-                if ex.answer_revealed {
-                    ui.horizontal(|ui| {
-                        ui.weak("answer:");
-                        ui.monospace(answer);
-                    });
-                } else if ui
-                    .small_button(format!("{}  Show answer", egui_phosphor::regular::EYE))
-                    .on_hover_text("Reveal the correct answer without grading")
-                    .clicked()
-                {
-                    ex.answer_revealed = true;
-                }
-            }
+                    // Show-answer aid: reveals the canonical answer without
+                    // grading (kinds without one — free text, flashcards — skip
+                    // it; flashcards reveal through their own button).
+                    let canonical = learn_core::engine::session::correct_answer(&ex.next.exercise);
+                    if let Some(answer) = &canonical {
+                        ui.add_space(8.0);
+                        if ex.answer_revealed {
+                            ui.horizontal(|ui| {
+                                ui.weak("answer:");
+                                ui.monospace(answer);
+                            });
+                        } else if ui
+                            .small_button(format!("{}  Show answer", egui_phosphor::regular::EYE))
+                            .on_hover_text("Reveal the correct answer without grading")
+                            .clicked()
+                        {
+                            ex.answer_revealed = true;
+                        }
+                    }
 
-            // Flashcards: Enter reveals the back (grade buttons/digits submit).
-            if flashcard && want.submit && !ex.flashcard_revealed {
-                ex.flashcard_revealed = true;
-            }
-        });
+                    // Flashcards: Enter reveals the back (grade buttons/digits submit).
+                    if flashcard && want.submit && !ex.flashcard_revealed {
+                        ex.flashcard_revealed = true;
+                    }
+                });
+            });
         ui.add_space(8.0);
 
         // ---- submit row (flashcards submit through their grade buttons).
@@ -1065,41 +1090,50 @@ impl LearnApp {
             }
         });
 
-        Self::card(&p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.colored_label(color, RichText::new(icon).size(22.0));
-                ui.colored_label(color, RichText::new(mark).strong().size(17.0));
-                ui.add_space(6.0);
-                ui.weak(format!(
-                    "rating: {}{}",
-                    format!("{:?}", fb.rating).to_lowercase(),
-                    if fb.hinted { " (aid used)" } else { "" }
-                ));
-            });
-            if let Some(explanation) = &fb.explanation {
-                ui.add_space(6.0);
-                ui.separator();
-                ui.add_space(6.0);
-                self.markdown(ui, explanation);
-            }
-            if let Some(answer) = &fb.correct_answer {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.weak("correct answer:");
-                    ui.monospace(answer);
+        // Short viewports: the feedback card scrolls inside the leftover
+        // height so the "Next exercise" row below stays on screen.
+        const NEXT_RESERVE: f32 = 56.0;
+        let review_room = (ui.available_height() - NEXT_RESERVE).max(96.0);
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, true])
+            .max_height(review_room)
+            .show(ui, |ui| {
+                Self::card(&p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.colored_label(color, RichText::new(icon).size(22.0));
+                        ui.colored_label(color, RichText::new(mark).strong().size(17.0));
+                        ui.add_space(6.0);
+                        ui.weak(format!(
+                            "rating: {}{}",
+                            format!("{:?}", fb.rating).to_lowercase(),
+                            if fb.hinted { " (aid used)" } else { "" }
+                        ));
+                    });
+                    if let Some(explanation) = &fb.explanation {
+                        ui.add_space(6.0);
+                        ui.separator();
+                        ui.add_space(6.0);
+                        self.markdown(ui, explanation);
+                    }
+                    if let Some(answer) = &fb.correct_answer {
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.weak("correct answer:");
+                            ui.monospace(answer);
+                        });
+                    }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.weak(format!(
+                            "{}  next review {} — due {}",
+                            egui_phosphor::regular::TIMER,
+                            format_interval(fb.interval_days),
+                            fb.due
+                        ));
+                    });
                 });
-            }
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.weak(format!(
-                    "{}  next review {} — due {}",
-                    egui_phosphor::regular::TIMER,
-                    format_interval(fb.interval_days),
-                    fb.due
-                ));
             });
-        });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             if widgets::primary_button(ui, &p, "Next exercise", vec2(150.0, 32.0), true) {
@@ -1173,24 +1207,51 @@ impl LearnApp {
                 .values()
                 .max_by_key(|(count, _)| *count)
                 .map(|(_, prompt)| prompt.clone());
-            // Equal thirds: each card claims `available_width()` in turn would
-            // let the first one eat the whole row and push the others off-screen.
-            // The frame adds a 14pt margin on each side, so the *inner* width is
-            // the card's third minus 2×14. Card spacing is egui's default
-            // item_spacing (8pt) — the row budgets exactly two of those;
-            // adding more here overflows the third card past the edge.
-            let share = (ui.available_width() - 16.0) / 3.0 - 28.0;
+            // Wide windows: three equal cards per row — each card claims
+            // its share of `available_width()` (the frame adds a 14pt
+            // margin per side, so the *inner* width is the third minus
+            // 2×14; the row budgets exactly two default 8pt gaps, adding
+            // more overflows the third card past the edge). Narrow ones
+            // (phones): a third is ~54pt of inner width, too narrow for
+            // the numerals — one full-width card per line instead.
+            const STACKED_CARDS_WIDTH: f32 = 520.0;
+            let stacked = ui.available_width() < STACKED_CARDS_WIDTH;
+            let share = if stacked {
+                // The card frame adds 14pt of margin per side on top of
+                // the inner width `set_width` claims.
+                (ui.available_width() - 28.0).max(80.0)
+            } else {
+                (ui.available_width() - 16.0) / 3.0 - 28.0
+            };
+            let value_size = if stacked { 20.0 } else { 26.0 };
             let stat = |ui: &mut egui::Ui, value: &str, label: &str, color: egui::Color32| {
                 Self::card(&p).show(ui, |ui| {
                     ui.set_width(share);
-                    ui.vertical_centered(|ui| {
-                        ui.label(RichText::new(value).size(26.0).strong().color(color));
-                        ui.weak(label);
-                    });
+                    if stacked {
+                        // One scannable line per stat: value left, label
+                        // right — a stacked card has no room for the
+                        // value-over-label centring.
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(value).size(value_size).strong().color(color));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.weak(label);
+                                },
+                            );
+                        });
+                    } else {
+                        ui.vertical_centered(|ui| {
+                            ui.label(RichText::new(value).size(value_size).strong().color(color));
+                            ui.weak(label);
+                        });
+                    }
                 });
             };
-            // A text stat (the weakest exercise's prompt): same card chrome,
-            // but the value wraps at a readable size instead of 26pt numerals.
+            // A text stat (the weakest exercise's prompt): same card
+            // chrome, but the value wraps at a readable size instead of
+            // the numeral size (full-width when stacked, so the wrap
+            // gets the room).
             let stat_text = |ui: &mut egui::Ui, value: &str, label: &str, color: egui::Color32| {
                 Self::card(&p).show(ui, |ui| {
                     ui.set_width(share);
@@ -1200,47 +1261,68 @@ impl LearnApp {
                     });
                 });
             };
-
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0; // the row budgets exactly two 8pt gaps
-                stat(ui, &attempts.to_string(), "attempts", p.text);
-                stat(ui, &correct.to_string(), "correct", p.correct);
-                stat(ui, &pct, "accuracy", p.accent);
-            });
-            ui.add_space(8.0);
-
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                stat(ui, &duration, "session time", p.text);
-                stat(
-                    ui,
-                    &self.hints_used.to_string(),
-                    "aid used (hint / answer)",
-                    p.near,
-                );
-                stat(ui, &self.best_streak.to_string(), "best streak", p.accent);
-            });
-            ui.add_space(8.0);
-
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                stat_text(
-                    ui,
-                    &format!("{} / {} / {}", self.correct, self.near_miss, self.wrong),
-                    "correct / close / wrong",
-                    p.text,
-                );
-                stat_text(
-                    ui,
-                    &format!("{} / {}", self.intros, self.reviews),
-                    "new / reviewed",
-                    p.correct,
-                );
-                match &weakest {
-                    Some(prompt) => stat_text(ui, prompt, "most missed exercise", p.near),
-                    None => stat_text(ui, "—", "no missed exercises", p.text),
+            // One row of stat cards: three across on wide windows, one
+            // per line when stacked.
+            let stat_row = |ui: &mut egui::Ui, cards: &mut dyn FnMut(&mut egui::Ui)| {
+                if stacked {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 8.0;
+                        cards(ui);
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0; // the row budgets exactly two 8pt gaps
+                        cards(ui);
+                    });
                 }
-            });
+            };
+
+            // Short viewports: the summary scrolls inside the leftover
+            // height so the "New session" row below stays on screen.
+            const SUMMARY_RESERVE: f32 = 56.0;
+            let stats_room = (ui.available_height() - SUMMARY_RESERVE).max(120.0);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, true])
+                .max_height(stats_room)
+                .show(ui, |ui| {
+                    stat_row(ui, &mut |ui| {
+                        stat(ui, &attempts.to_string(), "attempts", p.text);
+                        stat(ui, &correct.to_string(), "correct", p.correct);
+                        stat(ui, &pct, "accuracy", p.accent);
+                    });
+                    ui.add_space(8.0);
+
+                    stat_row(ui, &mut |ui| {
+                        stat(ui, &duration, "session time", p.text);
+                        stat(
+                            ui,
+                            &self.hints_used.to_string(),
+                            "aid used (hint / answer)",
+                            p.near,
+                        );
+                        stat(ui, &self.best_streak.to_string(), "best streak", p.accent);
+                    });
+                    ui.add_space(8.0);
+
+                    stat_row(ui, &mut |ui| {
+                        stat_text(
+                            ui,
+                            &format!("{} / {} / {}", self.correct, self.near_miss, self.wrong),
+                            "correct / close / wrong",
+                            p.text,
+                        );
+                        stat_text(
+                            ui,
+                            &format!("{} / {}", self.intros, self.reviews),
+                            "new / reviewed",
+                            p.correct,
+                        );
+                        match &weakest {
+                            Some(prompt) => stat_text(ui, prompt, "most missed exercise", p.near),
+                            None => stat_text(ui, "—", "no missed exercises", p.text),
+                        }
+                    });
+                });
             ui.add_space(12.0);
         }
 
