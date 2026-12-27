@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-12-27
+
+### Changed
+
+- **`cargo fmt --check` joins the definition of done** — the wrapping drift
+  CI caught is reformatted, and `docs/CONVENTIONS.md` now lists the fmt
+  gate next to clippy so it is part of local done, not just CI.
+
 ### Fixed
 
 - **Settings, the courses table and lesson rows no longer squeeze on

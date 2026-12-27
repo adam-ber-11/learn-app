@@ -3,9 +3,10 @@
 Implementation state and planned direction. Status legend:
 ✅ done · 🚧 in progress · ⏳ planned · 💭 backlog (open questions).
 
-Last updated: 2026-12-26 (v0.2.1 — the compact small-display layout: bottom
-tab bar + icon-only theme switcher below 600/520 pt, the nav-column hide
-toggle, the small-window layout fixes). Release-by-release detail:
+Last updated: 2026-12-27 (v0.2.2 — the phone-layout follow-up fixes: the
+settings rows, course dialogs, exercise table, lesson rows and the
+nav-toggle cleanup; the `cargo fmt --check` gate in the definition of
+done). Release-by-release detail:
 [`CHANGELOG.md`](CHANGELOG.md); the archived milestone record:
 [`docs/HISTORY.md`](docs/HISTORY.md).
 
