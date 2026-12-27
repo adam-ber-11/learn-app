@@ -546,24 +546,49 @@ impl LearnApp {
                         // top-aligned sibling label would sit ~5 pt above
                         // the title. Centring both puts their text on one
                         // axis.
+                        // The title is a wrapping column *beside* the
+                        // checkbox, not the checkbox's label: on a phone a
+                        // long title used to push the id label (and the
+                        // label's own overflow) past the panel edge. The
+                        // checkbox stays a bare square so the meta row's
+                        // indent below still lines up with the title.
+                        let mut title_rect: Option<egui::Rect> = None;
                         ui.horizontal(|ui| {
                             let before = self.selected[i];
-                            ui.checkbox(
-                                &mut self.selected[i],
-                                RichText::new(&course.meta.title)
-                                    .strong()
-                                    .color(p.text)
-                                    .size(15.0),
-                            );
+                            ui.checkbox(&mut self.selected[i], "");
                             if self.selected[i] != before {
                                 selection_changed = true;
                             }
-                            ui.label(
-                                RichText::new(format!("· {}", course.meta.id))
-                                    .weak()
-                                    .size(15.0),
-                            );
+                            ui.vertical(|ui| {
+                                ui.set_max_width(ui.available_width().max(80.0));
+                                ui.horizontal_wrapped(|ui| {
+                                    let resp = ui.label(
+                                        RichText::new(&course.meta.title)
+                                            .strong()
+                                            .color(p.text)
+                                            .size(15.0),
+                                    );
+                                    title_rect = Some(resp.rect);
+                                    ui.weak(format!("· {}", course.meta.id));
+                                });
+                            });
                         });
+                        // Clicking the title toggles the course too — it
+                        // was the checkbox's label before the wrap split,
+                        // and picking courses by their title is the
+                        // natural gesture on a phone.
+                        if let Some(rect) = title_rect
+                            && ui
+                                .interact(
+                                    rect,
+                                    egui::Id::new(("picker-title", i)),
+                                    egui::Sense::click(),
+                                )
+                                .clicked()
+                        {
+                            self.selected[i] = !self.selected[i];
+                            selection_changed = true;
+                        }
                         // The meta row *wraps* inside the card: a card with
                         // enough badges (unread + tags + due counts) would
                         // otherwise overflow the card and clip at the panel
