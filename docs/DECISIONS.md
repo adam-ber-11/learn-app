@@ -202,7 +202,11 @@ Persistence: SQLite runs on `rsqlite-vfs`'s **in-memory VFS**; a 2 s timer +
 `courses_dir` into `localStorage` (`learn-web/src/storage.rs`) through
 `WebRunner::app_mut` — which downcasts via `App::as_any_mut`, so `LearnApp`
 implements it (eframe panics without it); "Reset web data" (Settings → Data,
-wasm-only) clears storage + reloads. `wasm-opt -Oz` on release builds;
+wasm-only) clears storage + reloads. The `?selftest=1` round-trip restores
+the stored keys afterwards, so the documented check never wipes a real
+browser's data. And because Pages' ten-minute HTML cache outlives a deploy's
+hashed bundle, `index.html` reloads once past the cache on a resource error
+instead of blanking on the deleted assets. `wasm-opt -Oz` on release builds;
 ~11 MB wasm / ~5 MB gzip.
 
 ### Render-test clock (2026-12-21)

@@ -15,6 +15,20 @@ All notable changes to this project are documented here. The format follows
   before, while the single-value entry boxes keep the end-of-line knob and
   the hint text keeps its own full-width line. Narrow-window baselines
   rebaselined.
+- **A long status banner wraps instead of spilling off the window** — the
+  banner's message laid out at its natural width, so on a phone an export
+  path ran past the window edge (clipping the rows beside it with it); the
+  message now wraps in the space beside the icon. A phone-width banner
+  baseline pins the wrap.
+- **The `?selftest=1` check keeps the browser's data** — the storage
+  round-trip ended in a full `clear()`, so visiting the documented check
+  silently wiped a real browser's saved database and course files; it now
+  restores the stored keys after the round-trip.
+- **A deploy swap no longer blanks the web app** — Pages caches index.html
+  for ten minutes while every deploy replaces the hashed bundle, so a
+  refresh inside that window pointed at deleted assets and the page stayed
+  silently blank; a resource error now reloads once past the cache, and a
+  second failure paints the message instead of a blank canvas.
 
 ## [0.2.2] — 2026-12-27
 
