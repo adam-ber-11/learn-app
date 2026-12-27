@@ -626,6 +626,15 @@ const MAX_TABLE_HEIGHT: f32 = 8.0 * 48.0;
 const HEADER_H: f32 = 32.0;
 const ROW_H: f32 = 48.0;
 
+/// The exercise table's floor width: the seven columns' comfortable
+/// minimums (row-edge spacer, exercise id, status badge, due date,
+/// interval, attempt strip, review button) plus the grid spacing. The
+/// grid squeezes its columns into whatever width it is given, so without
+/// the floor a phone window overlaps the right-aligned review button
+/// onto the interval cell; with it the vertical scroll area scrolls
+/// **sideways** instead (`.hscroll(true)` above).
+const MIN_TABLE_WIDTH: f32 = 460.0;
+
 /// The per-exercise progress table of one expanded course.
 fn exercise_table(
     ui: &mut egui::Ui,
@@ -646,6 +655,7 @@ fn exercise_table(
             .id_salt(format!("ex-scroll-{}", info.id))
             .auto_shrink([false, true])
             .min_scrolled_height(content_h)
+            .min_scrolled_width(MIN_TABLE_WIDTH)
             .max_height(MAX_TABLE_HEIGHT)
             .hscroll(true)
             .show(ui, |ui| {
