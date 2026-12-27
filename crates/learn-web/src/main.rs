@@ -63,9 +63,9 @@ fn main() {
     let mut app = LearnApp::new(courses, db_path, courses_dir);
 
     // `?selftest=1`: run the storage round-trip (persist → clear →
-    // materialize → re-open) in this engine and paint the verdict — no
-    // canvas needed, so the headless render check can read it off a
-    // screenshot.
+    // materialize → re-open, then restore the saved keys) in this engine
+    // and paint the verdict — no canvas needed, so the headless render
+    // check can read it off a screenshot.
     let selftest = window
         .location()
         .search()

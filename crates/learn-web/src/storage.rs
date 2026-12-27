@@ -258,6 +258,9 @@ impl WebStorage {
     }
 
     fn selftest_inner(&mut self, app: &mut LearnApp) -> Result<String, String> {
+        // 0. The user's stored state — step 4 restores it after the
+        //    round-trip's own clear (see `snapshot_storage`).
+        let saved = snapshot_storage();
         // 1. A course file + the live database persist into storage.
         let course = self.courses_dir.join("selftest.toml");
         learn_core::fs::create_dir_all(&self.courses_dir)
@@ -292,11 +295,40 @@ impl WebStorage {
         conn.query_row("SELECT count(*) FROM srs_state", [], |r| r.get::<_, i64>(0))
             .map_err(|e| e.to_string())?;
 
-        // 4. Clean up after the test.
+        // 4. Clean up after the test. The round-trip's artefacts go, and
+        //    the user's stored state comes back key for key: `clear()`
+        //    here would silently wipe a real browser's data (the check is
+        //    a documented URL away from the app, not a throwaway profile).
         let _ = learn_core::fs::remove_file(&course);
         let _ = learn_core::fs::remove_dir_all(self.courses_dir.join("probe"));
-        self.clear();
+        restore_storage(saved);
         Ok("selftest: ok".to_owned())
+    }
+}
+
+/// Every stored key with its value — the selftest's save/restore pair:
+/// the round-trip clears storage to exercise the wipe path, and a real
+/// browser must hold its data afterwards.
+fn snapshot_storage() -> Vec<(String, String)> {
+    let Some(storage) = local_storage() else {
+        return Vec::new();
+    };
+    all_keys(&storage)
+        .into_iter()
+        .filter_map(|k| storage.get_item(&k).ok().flatten().map(|v| (k, v)))
+        .collect()
+}
+
+/// Drop every key, then write the snapshot back.
+fn restore_storage(saved: Vec<(String, String)>) {
+    let Some(storage) = local_storage() else {
+        return;
+    };
+    for key in all_keys(&storage) {
+        let _ = storage.remove_item(&key);
+    }
+    for (key, value) in saved {
+        let _ = storage.set_item(&key, &value);
     }
 }
 
