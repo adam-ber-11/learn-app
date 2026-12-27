@@ -19,7 +19,7 @@ use learn_core::storage::export::CourseStats;
 use learn_core::storage::is_stale;
 
 use crate::app::{LearnApp, Screen, ScreenAction};
-use crate::charts::{attempt_strip, badge};
+use crate::charts::{attempt_strip, badge, badge_wrapped};
 use crate::theme;
 use crate::widgets::{self, table_header};
 
@@ -361,108 +361,118 @@ impl LearnApp {
                     let s = &info.stats;
                     LearnApp::card(&p).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new(&info.title)
-                                            .strong()
-                                            .color(p.text)
-                                            .size(15.0),
-                                    );
-                                    ui.label(
-                                        RichText::new(format!("· {}", info.id)).weak().size(15.0),
-                                    );
-                                });
-                                ui.add_space(4.0);
-                                ui.horizontal(|ui| {
-                                    ui.weak(format!("{} exercises", s.exercise_count));
-                                    if s.lesson_count > 0 {
-                                        ui.add_space(4.0);
-                                        badge(
-                                            ui,
-                                            &format!(
-                                                "{}/{} lessons",
-                                                s.lessons_read, s.lesson_count
-                                            ),
-                                            p.accent,
-                                            &p,
-                                        );
-                                    }
-                                    for tag in &info.tags {
-                                        ui.add_space(4.0);
-                                        badge(ui, tag, p.weak_text, &p);
-                                    }
-                                    if s.mastered > 0 {
-                                        ui.add_space(4.0);
-                                        badge(
-                                            ui,
-                                            &format!("{} mastered", s.mastered),
-                                            p.correct,
-                                            &p,
-                                        );
-                                    }
-                                    if s.due_count > 0 {
-                                        ui.add_space(4.0);
-                                        badge(ui, &format!("{} due", s.due_count), p.accent, &p);
-                                    }
-                                });
+                        // The Exercise button, caret and trash share the
+                        // row with the text column while the row fits
+                        // both; below the threshold they drop onto their
+                        // own right-aligned row and the wrapped text rows
+                        // take the full card width (`widgets::course_header`).
+                        const ACTIONS_RESERVE: f32 = 160.0;
+                        const SIDE_BY_SIDE_MIN: f32 = 520.0;
+                        let text_rows = |ui: &mut egui::Ui| {
+                            // Wrapped, not `horizontal`: a long title or a
+                            // tag row must fold inside the card instead of
+                            // inflating the row's intrinsic width (which
+                            // spilled the card past the panel edge on a
+                            // phone).
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new(&info.title)
+                                        .strong()
+                                        .color(p.text)
+                                        .size(15.0),
+                                );
+                                ui.label(
+                                    RichText::new(format!("· {}", info.id)).weak().size(15.0),
+                                );
                             });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                                // Right-to-left: Study rightmost, then the
-                                // expand caret, then the remove (trash)
-                                // button farthest from the primary action.
-                                // `frame_when_inactive(false)` keeps the row
-                                // quiet: bare icons/text at rest, the chip
-                                // (hover fill) and accent (press) appear only
-                                // while the pointer is on the button.
-                                // A lessons-only course has nothing to serve
-                                // — no Exercise button (reading lives in the
-                                // Read tab).
-                                if !info.rows.is_empty()
-                                    && ui
-                                        .add(
-                                            egui::Button::new("Exercise")
-                                                .frame_when_inactive(false),
-                                        )
-                                        .clicked()
-                                {
-                                    action = ScreenAction::ExerciseCourse(info.id.clone());
+                            ui.add_space(4.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.weak(format!("{} exercises", s.exercise_count));
+                                if s.lesson_count > 0 {
+                                    ui.add_space(4.0);
+                                    badge_wrapped(
+                                        ui,
+                                        &format!(
+                                            "{}/{} lessons",
+                                            s.lessons_read, s.lesson_count
+                                        ),
+                                        p.accent,
+                                        &p,
+                                    );
                                 }
-                                let caret = if expanded {
-                                    egui_phosphor::regular::CARET_DOWN
-                                } else {
-                                    egui_phosphor::regular::CARET_RIGHT
-                                };
-                                if ui
-                                    .add(
-                                        egui::Button::new(caret).small().frame_when_inactive(false),
-                                    )
-                                    .clicked()
-                                {
-                                    if expanded {
-                                        self.expanded_courses.retain(|id| id != &info.id);
-                                    } else if !self.expanded_courses.iter().any(|id| id == &info.id)
-                                    {
-                                        self.expanded_courses.push(info.id.clone());
-                                    }
+                                for tag in &info.tags {
+                                    ui.add_space(4.0);
+                                    badge_wrapped(ui, tag, p.weak_text, &p);
                                 }
-                                if ui
+                                if s.mastered > 0 {
+                                    ui.add_space(4.0);
+                                    badge_wrapped(
+                                        ui,
+                                        &format!("{} mastered", s.mastered),
+                                        p.correct,
+                                        &p,
+                                    );
+                                }
+                                if s.due_count > 0 {
+                                    ui.add_space(4.0);
+                                    badge_wrapped(ui, &format!("{} due", s.due_count), p.accent, &p);
+                                }
+                            });
+                        };
+                        let actions = |ui: &mut egui::Ui| {
+                            // Right-to-left: Study rightmost, then the
+                            // expand caret, then the remove (trash)
+                            // button farthest from the primary action.
+                            // `frame_when_inactive(false)` keeps the row
+                            // quiet: bare icons/text at rest, the chip
+                            // (hover fill) and accent (press) appear only
+                            // while the pointer is on the button.
+                            // A lessons-only course has nothing to serve
+                            // — no Exercise button (reading lives in the
+                            // Read tab).
+                            if !info.rows.is_empty()
+                                && ui
                                     .add(
-                                        egui::Button::new(egui_phosphor::regular::TRASH)
-                                            .small()
+                                        egui::Button::new("Exercise")
                                             .frame_when_inactive(false),
                                     )
-                                    .on_hover_text("Remove course…")
                                     .clicked()
-                                {
-                                    self.remove_dialog = Some(RemoveDialog {
-                                        course_id: info.id.clone(),
-                                        remove_records: true,
-                                    });
+                            {
+                                action = ScreenAction::ExerciseCourse(info.id.clone());
+                            }
+                            let caret = if expanded {
+                                egui_phosphor::regular::CARET_DOWN
+                            } else {
+                                egui_phosphor::regular::CARET_RIGHT
+                            };
+                            if ui
+                                .add(
+                                    egui::Button::new(caret).small().frame_when_inactive(false),
+                                )
+                                .clicked()
+                            {
+                                if expanded {
+                                    self.expanded_courses.retain(|id| id != &info.id);
+                                } else if !self.expanded_courses.iter().any(|id| id == &info.id) {
+                                    self.expanded_courses.push(info.id.clone());
                                 }
-                            });
-                        });
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(egui_phosphor::regular::TRASH)
+                                        .small()
+                                        .frame_when_inactive(false),
+                                )
+                                .on_hover_text("Remove course…")
+                                .clicked()
+                            {
+                                self.remove_dialog = Some(RemoveDialog {
+                                    course_id: info.id.clone(),
+                                    remove_records: true,
+                                });
+                            }
+                        };
+                        widgets::course_header(ui, ACTIONS_RESERVE, SIDE_BY_SIDE_MIN, text_rows, actions);
 
                         if expanded {
                             ui.add_space(8.0);

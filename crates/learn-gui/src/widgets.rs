@@ -178,6 +178,45 @@ pub fn toolbar_fits(ui: &egui::Ui, combined_width: f32) -> bool {
     ui.available_width() >= combined_width
 }
 
+/// The course-card header shared by the Courses and Read tabs: a text
+/// column (wrapping title + chip rows, supplied by `text`) beside a
+/// trailing action group (`actions`, drawn right-to-left) while the row
+/// fits both; below `side_by_side_min` the actions drop onto their own
+/// right-aligned row and the text column takes the full width — the
+/// shared drop-down pattern ([`lesson_row`]). Without it a long title
+/// inflated the row's intrinsic width and the card spilled past the
+/// panel edge on a phone.
+///
+/// `actions_reserve` is the width the action group needs when drawn
+/// beside the text column (its buttons' natural widths + the item gap).
+pub fn course_header(
+    ui: &mut egui::Ui,
+    actions_reserve: f32,
+    side_by_side_min: f32,
+    text: impl FnOnce(&mut egui::Ui),
+    actions: impl FnOnce(&mut egui::Ui),
+) {
+    if ui.available_width() < side_by_side_min {
+        text(ui);
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                actions(ui);
+            });
+        });
+    } else {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_max_width((ui.available_width() - actions_reserve).max(120.0));
+                text(ui);
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                actions(ui);
+            });
+        });
+    }
+}
+
 // ---------------------------------------------------------------------------
 // lesson row (shared by the Read tab and the Courses tab's lesson list)
 // ---------------------------------------------------------------------------

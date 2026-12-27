@@ -26,7 +26,7 @@ use learn_core::hash::lesson_content_hash;
 use learn_core::model::progress::lesson_key;
 
 use super::super::app::LearnApp;
-use super::super::charts::badge;
+use super::super::charts::badge_wrapped;
 use super::super::theme;
 use super::super::widgets::{self, LessonRow};
 use super::courses::CourseInfo;
@@ -365,60 +365,72 @@ impl LearnApp {
                     let read_count = info.lessons.iter().filter(|l| l.read).count();
                     LearnApp::card(&p).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new(&info.title)
-                                            .strong()
-                                            .color(p.text)
-                                            .size(15.0),
-                                    );
-                                    ui.label(
-                                        RichText::new(format!("· {}", info.id)).weak().size(15.0),
-                                    );
-                                });
-                                ui.add_space(4.0);
-                                ui.horizontal(|ui| {
-                                    badge(
-                                        ui,
-                                        &format!("{read_count}/{} read", info.lessons.len()),
-                                        if read_count == info.lessons.len() {
-                                            p.correct
-                                        } else {
-                                            p.near
-                                        },
-                                        &p,
-                                    );
-                                    // The course's tags sit next to the
-                                    // read-count badge — the same header
-                                    // vocabulary the Courses tab uses.
-                                    for tag in &info.tags {
-                                        ui.add_space(4.0);
-                                        badge(ui, tag, p.weak_text, &p);
-                                    }
-                                });
+                        // The caret is the only action, so the drop-down
+                        // threshold stays low — but the text rows wrap
+                        // either way: a long title or tag row used to
+                        // inflate the row's intrinsic width and spill the
+                        // card past the panel edge on a phone.
+                        const ACTIONS_RESERVE: f32 = 40.0;
+                        const SIDE_BY_SIDE_MIN: f32 = 420.0;
+                        let text_rows = |ui: &mut egui::Ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new(&info.title)
+                                        .strong()
+                                        .color(p.text)
+                                        .size(15.0),
+                                );
+                                ui.label(
+                                    RichText::new(format!("· {}", info.id)).weak().size(15.0),
+                                );
                             });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                                let caret = if collapsed {
-                                    egui_phosphor::regular::CARET_RIGHT
-                                } else {
-                                    egui_phosphor::regular::CARET_DOWN
-                                };
-                                if ui
-                                    .add(
-                                        egui::Button::new(caret).small().frame_when_inactive(false),
-                                    )
-                                    .clicked()
-                                {
-                                    if collapsed {
-                                        self.read_collapsed.retain(|id| id != &info.id);
-                                    } else if !self.read_collapsed.iter().any(|id| id == &info.id) {
-                                        self.read_collapsed.push(info.id.clone());
-                                    }
+                            ui.add_space(4.0);
+                            ui.horizontal_wrapped(|ui| {
+                                badge_wrapped(
+                                    ui,
+                                    &format!("{read_count}/{} read", info.lessons.len()),
+                                    if read_count == info.lessons.len() {
+                                        p.correct
+                                    } else {
+                                        p.near
+                                    },
+                                    &p,
+                                );
+                                // The course's tags sit next to the
+                                // read-count badge — the same header
+                                // vocabulary the Courses tab uses.
+                                for tag in &info.tags {
+                                    ui.add_space(4.0);
+                                    badge_wrapped(ui, tag, p.weak_text, &p);
                                 }
                             });
-                        });
+                        };
+                        let actions = |ui: &mut egui::Ui| {
+                            let caret = if collapsed {
+                                egui_phosphor::regular::CARET_RIGHT
+                            } else {
+                                egui_phosphor::regular::CARET_DOWN
+                            };
+                            if ui
+                                .add(
+                                    egui::Button::new(caret).small().frame_when_inactive(false),
+                                )
+                                .clicked()
+                            {
+                                if collapsed {
+                                    self.read_collapsed.retain(|id| id != &info.id);
+                                } else if !self.read_collapsed.iter().any(|id| id == &info.id) {
+                                    self.read_collapsed.push(info.id.clone());
+                                }
+                            }
+                        };
+                        widgets::course_header(
+                            ui,
+                            ACTIONS_RESERVE,
+                            SIDE_BY_SIDE_MIN,
+                            text_rows,
+                            actions,
+                        );
 
                         if collapsed {
                             return;
