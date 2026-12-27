@@ -3,12 +3,13 @@
 Implementation state and planned direction. Status legend:
 ✅ done · 🚧 in progress · ⏳ planned · 💭 backlog (open questions).
 
-Last updated: 2026-12-27 (v0.2.2 — the phone-layout follow-up fixes: the
-settings rows, course dialogs, exercise table, lesson rows and the
-nav-toggle cleanup; the `cargo fmt --check` gate in the definition of
-done. Unreleased since: the web entry dialog, the exercise exclusion
-toggle. Release-by-release detail: [`CHANGELOG.md`](CHANGELOG.md); the
-archived milestone record: [`docs/HISTORY.md`](docs/HISTORY.md).
+Last updated: 2026-12-27 (v0.3.0 — the feature release: the exercise
+exclusion toggle, single-/multi-line free-text answers, the free-text
+"Show answer" aid, drag-handle reordering in the order exercise, the
+folding reader header, the header logo link and the themed web entry
+dialog; plus the phone-layout and selftest fixes. Release-by-release
+detail: [`CHANGELOG.md`](CHANGELOG.md); the archived milestone record:
+[`docs/HISTORY.md`](docs/HISTORY.md).
 
 ---
 
