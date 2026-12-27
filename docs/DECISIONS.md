@@ -115,6 +115,32 @@ submits on Ctrl/Cmd+Enter; a `multiline = false` exercise's single-line
 field submits on plain Enter). Wrong / near-miss / partial always get the
 full feedback screen. Engine untouched — the GUI phase machine drives it.
 
+### Markdown rendering fork (2026-12-27)
+
+`egui_commonmark_backend` is **vendored** at
+`vendor/egui_commonmark_backend` — a copy of 0.27.0 (the newest release)
+with two local fixes, pulled in through `[patch.crates-io]`:
+
+- **List markers sit on the line's optical middle** — upstream centres the
+  bullet / hollow bullet on the row's geometric centre, which carries the
+  font's descent space (inline-code chips stretch the row further), so
+  every marker floated above the text it stood beside. The fork centres
+  them on the cap-height middle of the first line instead.
+- **The code block's copy button carries a real glyph** — upstream paints
+  the literals `"🗐"` / `"✔"`, in none of the bundled fonts (tofu); the
+  fork draws `egui_phosphor`'s `COPY` / `CHECK`.
+
+Upgrading: re-copy `src/` from the new release and re-apply the two fixes
+(search `marker_center_y` and `COPY` in `src/elements.rs`; the fork's
+README repeats the recipe).
+
+Two chrome decisions travel with it: the **outer list scroll areas**
+(the Exercise picker, the Read list, the Courses browser) hide their
+vertical scrollbar (`AlwaysHidden`) — the gutter it reserves inset every
+card right of the toolbar above, and wheel / touch / drag still scroll —
+and the **page-header fold** state (those three screens) is in-memory per
+visit, like the reader's header fold, not a persisted preference.
+
 ### Excluded exercises (2026-12-27)
 
 The exercise card carries an **Exclude** button next to the hint button:

@@ -16,6 +16,42 @@ All notable changes to this project are documented here. The format follows
   as `left = your pick`, typed entries and orders render as typed. A
   correct attempt whose answer equals the key skips the line (no
   duplicate); the CLI `session` feedback prints it too.
+- **Foldable page headers** — the Exercise picker, the Read tab's list
+  and the Courses browser each carry a caret next to the page title that
+  folds the header block (title, description, toolbars) away so the list
+  below keeps the whole viewport; unfolded by default, and a per-visit
+  affordance (the caret is all that remains when folded).
+
+### Changed
+
+- **The order exercise's drag handle leads the row** — the grab target
+  sits at the start of every row, before its number, where the gesture
+  starts; and the live reorder now moves the dragged row in whole-row
+  pitches of the pointer's displacement from the press point (rounded),
+  instead of chasing the nearest handle — the two rows no longer swap
+  back and forth (the flicker) while the pointer rests between them.
+
+### Fixed
+
+- **The reader's list markers sit on their lines** — bullets and hollow
+  bullets were centred on the row's geometric centre, which carries the
+  font's descent space (and inline-code chips stretch the row further),
+  so every marker floated above the text it stood beside. They are
+  centred on the line's optical middle now. The fix lives in a vendored
+  fork of `egui_commonmark_backend` (`vendor/`, see its README), which
+  also gives the code block's copy button a real glyph — upstream's
+  literal rendered as tofu in the bundled font stack.
+- **The History table's delete buttons share one column edge** — the
+  header's empty action cell seeded the first row narrower than the
+  button cluster, so row one's buttons sat left of every later row; the
+  header cell now carries an invisible replica of the cluster.
+- **The course lists keep the full content width** — the outer scroll
+  areas' vertical-scrollbar gutter used to inset every card right of the
+  toolbar above (read on a phone as "the card spills past the window's
+  left edge": its right edge stopped short while the left stayed at the
+  margin). The scrollbars are hidden on those lists — wheel, touch and
+  drag still scroll — and the cards align with the toolbar in every
+  scroll state.
 
 ## [0.3.0] — 2026-12-27
 

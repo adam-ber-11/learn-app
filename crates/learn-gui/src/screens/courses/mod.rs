@@ -277,8 +277,27 @@ impl LearnApp {
         };
         let mut action = ScreenAction::None;
 
-        theme::title_ui(ui, "Courses");
-        ui.add_space(6.0);
+        // The header (title + search toolbar + the Expand/Collapse-all row)
+        // folds to a lone caret row so the course list keeps the whole
+        // viewport; unfolded by default.
+        let folded = self.courses_header_folded;
+        let mut fold_toggle = false;
+        ui.horizontal(|ui| {
+            theme::title_ui(ui, "Courses");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::header_fold_button(
+                    ui,
+                    folded,
+                    "Fold the header — give the course list more room",
+                    "Unfold the header",
+                ) {
+                    fold_toggle = true;
+                }
+            });
+        });
+        if fold_toggle {
+            self.courses_header_folded = !folded;
+        }
 
         let query = self.courses_query.trim().to_lowercase();
         let matches: Vec<&CourseInfo> = data
@@ -292,72 +311,77 @@ impl LearnApp {
             })
             .collect();
 
-        // ---- search + expand controls. The Expand/Collapse group is a
-        // right-to-left sub-layout, which reports no width of its own —
-        // a wrapping layout can't place it, so an explicit width
-        // threshold decides: below it the group drops to its own row
-        // instead of overlapping the search field (the shared pattern —
-        // the Read tab's toolbar uses it too; the group itself is
-        // [`widgets::expand_collapse_buttons`]).
-        const TOOLBAR_SINGLE_ROW_MIN: f32 = 760.0;
-        let single_row = widgets::toolbar_fits(ui, TOOLBAR_SINGLE_ROW_MIN);
-        // The search field shrinks with the window: a fixed 320pt desired
-        // width inflated the central panel's *minimum* on narrow windows
-        // and pushed the Add button (and everything right of it) off the
-        // canvas. The reserve is the magnifier + the gaps + the Add
-        // button; below the clamp the field stays readable and the row
-        // still fits.
-        const SEARCH_RESERVE: f32 = 152.0;
-        let search_width = (ui.available_width() - SEARCH_RESERVE).clamp(110.0, 320.0);
         let mut add_clicked = false;
         let mut expand_clicked = false;
         let mut collapse_clicked = false;
-        let mut expand_collapse = |ui: &mut egui::Ui| {
-            let clicks = widgets::expand_collapse_buttons(
-                ui,
-                !matches.is_empty(),
-                "Collapse every expanded course",
-                "Expand every matching course",
-            );
-            collapse_clicked |= clicks.collapse;
-            expand_clicked |= clicks.expand;
-        };
 
-        ui.horizontal(|ui| {
-            ui.add_space(2.0);
-            ui.colored_label(
-                p.weak_text,
-                RichText::new(egui_phosphor::regular::MAGNIFYING_GLASS).size(15.0),
-            );
-            ui.add(
-                egui::TextEdit::singleline(&mut self.courses_query)
-                    .hint_text("Search titles, ids, tags\u{2026}")
-                    .desired_width(search_width),
-            );
-            if !self.courses_query.is_empty()
-                && ui
-                    .small_button(format!("{} clear", egui_phosphor::regular::X))
-                    .clicked()
-            {
-                self.courses_query.clear();
-            }
-            if ui
-                .button(format!("{} Add course", egui_phosphor::regular::PLUS))
-                .on_hover_text("Copy course file(s) into the courses directory \u{2014} the picker accepts several at once")
-                .clicked()
-            {
-                add_clicked = true;
-            }
-            if single_row {
-                expand_collapse(ui);
-            }
-        });
-        if !single_row {
-            // The group's own row — right-aligned by the RTL layout.
+        if !folded {
+            ui.add_space(6.0);
+
+            // ---- search + expand controls. The Expand/Collapse group is a
+            // right-to-left sub-layout, which reports no width of its own —
+            // a wrapping layout can't place it, so an explicit width
+            // threshold decides: below it the group drops to its own row
+            // instead of overlapping the search field (the shared pattern —
+            // the Read tab's toolbar uses it too; the group itself is
+            // [`widgets::expand_collapse_buttons`]).
+            const TOOLBAR_SINGLE_ROW_MIN: f32 = 760.0;
+            let single_row = widgets::toolbar_fits(ui, TOOLBAR_SINGLE_ROW_MIN);
+            // The search field shrinks with the window: a fixed 320pt desired
+            // width inflated the central panel's *minimum* on narrow windows
+            // and pushed the Add button (and everything right of it) off the
+            // canvas. The reserve is the magnifier + the gaps + the Add
+            // button; below the clamp the field stays readable and the row
+            // still fits.
+            const SEARCH_RESERVE: f32 = 152.0;
+            let search_width = (ui.available_width() - SEARCH_RESERVE).clamp(110.0, 320.0);
+            let mut expand_collapse = |ui: &mut egui::Ui| {
+                let clicks = widgets::expand_collapse_buttons(
+                    ui,
+                    !matches.is_empty(),
+                    "Collapse every expanded course",
+                    "Expand every matching course",
+                );
+                collapse_clicked |= clicks.collapse;
+                expand_clicked |= clicks.expand;
+            };
+
             ui.horizontal(|ui| {
                 ui.add_space(2.0);
-                expand_collapse(ui);
+                ui.colored_label(
+                    p.weak_text,
+                    RichText::new(egui_phosphor::regular::MAGNIFYING_GLASS).size(15.0),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.courses_query)
+                        .hint_text("Search titles, ids, tags\u{2026}")
+                        .desired_width(search_width),
+                );
+                if !self.courses_query.is_empty()
+                    && ui
+                        .small_button(format!("{} clear", egui_phosphor::regular::X))
+                        .clicked()
+                {
+                    self.courses_query.clear();
+                }
+                if ui
+                    .button(format!("{} Add course", egui_phosphor::regular::PLUS))
+                    .on_hover_text("Copy course file(s) into the courses directory \u{2014} the picker accepts several at once")
+                    .clicked()
+                {
+                    add_clicked = true;
+                }
+                if single_row {
+                    expand_collapse(ui);
+                }
             });
+            if !single_row {
+                // The group's own row — right-aligned by the RTL layout.
+                ui.horizontal(|ui| {
+                    ui.add_space(2.0);
+                    expand_collapse(ui);
+                });
+            }
         }
         if add_clicked {
             self.pick_and_add();
@@ -370,8 +394,15 @@ impl LearnApp {
         }
         ui.add_space(8.0);
 
+        // The gutter the vertical scrollbar reserves used to inset every
+        // course card ~14pt right of the toolbar above it (the phone report
+        // read as "the card spills past the window's left edge": its right
+        // edge stopped short while the left stayed at the margin). Hidden,
+        // the wheel / touch / drag still scroll, and the cards keep the
+        // full content width.
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
+            .scroll_bar_visibility(egui::containers::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, |ui| {
                 if matches.is_empty() {
                     ui.weak(if data.courses.is_empty() {

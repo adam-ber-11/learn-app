@@ -178,6 +178,28 @@ pub fn toolbar_fits(ui: &egui::Ui, combined_width: f32) -> bool {
     ui.available_width() >= combined_width
 }
 
+/// The fold toggle of a screen header (the Exercise picker, the Read tab's
+/// list, the Courses browser): a small caret button beside the page title
+/// that collapses the header block — title, description, toolbar — so the
+/// content below gets the whole viewport. Unfolded (the default) it offers
+/// to fold; folded, it is the only header left: a lone caret-down row that
+/// brings the rest back. Returns whether it was clicked.
+pub fn header_fold_button(
+    ui: &mut egui::Ui,
+    folded: bool,
+    fold_tooltip: &str,
+    unfold_tooltip: &str,
+) -> bool {
+    let (glyph, tooltip) = if folded {
+        (egui_phosphor::regular::CARET_DOWN, unfold_tooltip)
+    } else {
+        (egui_phosphor::regular::CARET_UP, fold_tooltip)
+    };
+    ui.small_button(egui::RichText::new(glyph).size(15.0))
+        .on_hover_text(tooltip)
+        .clicked()
+}
+
 /// The course-card header shared by the Courses and Read tabs: a text
 /// column (wrapping title + chip rows, supplied by `text`) beside a
 /// trailing action group (`actions`, drawn right-to-left) while the row
@@ -568,25 +590,28 @@ fn free_text_widget(
 
 /// The `order` widget's drag-and-drop state — kept in egui's `Data` map
 /// (keyed by the widget's id) so it survives across frames: one entry
-/// records the row being dragged (plus where the press landed — the
-/// movement threshold), the other the per-row handle rects the live
-/// reorder compares against (the previous frame's geometry).
+/// records the row being dragged (by canonical item index, plus where the
+/// press landed and the row position the drag started from), the other
+/// the per-row handle rects the live reorder measures its pitch against
+/// (the previous frame's geometry).
 #[derive(Clone, Default)]
 struct OrderDnd {
-    /// The row currently dragged, in the *current* arrangement (updated
-    /// as the swap moves the row).
-    drag_from: Option<usize>,
-    /// Where the drag's press landed (the swap threshold's origin).
+    /// The canonical index of the row being dragged.
+    drag_item: Option<usize>,
+    /// The row position the drag's press landed on — the target position
+    /// is computed as `anchor + round(pointer Δ / row pitch)`.
+    drag_anchor: Option<usize>,
+    /// Where the drag's press landed.
     drag_origin: Option<egui::Pos2>,
     /// One handle rect per row (row index → rect).
     handles: Vec<egui::Rect>,
 }
 
 /// `order`: one row per item with a **drag handle** at the start of every
-/// row — press and drag to reorder (the arrangement is stored as
-/// canonical item indices, submitted as item strings). The drop target is
-/// the row whose handle comes nearest the pointer, so the arrangement
-/// reorders live while dragging.
+/// row — press and drag to reorder (the arrangement is stored as canonical
+/// item indices, submitted as item strings). The target row follows the
+/// pointer in whole row pitches (rounded), so the dragged row tracks the
+/// gesture without ping-ponging between two positions while held.
 fn order_widget(ui: &mut egui::Ui, items: &[String], inputs: &mut AnswerInputs) {
     let len = inputs.order_current.len();
     let id = ui.scope_id().with("order-dnd");
@@ -605,8 +630,8 @@ fn order_widget(ui: &mut egui::Ui, items: &[String], inputs: &mut AnswerInputs) 
             .map(String::as_str)
             .unwrap_or("?");
         ui.horizontal(|ui| {
-            ui.label(format!("{}.", pos + 1));
-            ui.label(label);
+            // The handle leads the row: the grab target sits where the
+            // gesture starts, not past the item's text.
             let resp = ui
                 .add(
                     egui::Button::new(egui_phosphor::regular::HAND_GRABBING)
@@ -622,50 +647,55 @@ fn order_widget(ui: &mut egui::Ui, items: &[String], inputs: &mut AnswerInputs) 
             // press frame itself.
             let drag = ui.interact(resp.rect, resp.id.with("dnd-drag"), egui::Sense::drag());
             if drag.drag_started() {
-                dnd.drag_from = Some(pos);
+                dnd.drag_item = inputs.order_current.get(pos).copied();
+                dnd.drag_anchor = Some(pos);
                 dnd.drag_origin = ui.input(|i| i.pointer.latest_pos());
             }
+            ui.label(format!("{}.", pos + 1));
+            ui.label(label);
         });
     }
 
-    // Live reorder: while a row is held, move it to the row whose handle
-    // sits nearest the pointer — but only once the pointer has travelled
-    // half a row pitch from the press, so a bare press never reorders.
-    // Keyed on the pointer state, not the handle's response id: the
-    // reorder itself shifts the rows' auto ids mid-drag.
-    if dnd.drag_from.is_some() && !ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary))
+    // Release ends the drag.
+    if dnd.drag_item.is_some() && !ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary))
     {
-        dnd.drag_from = None;
+        dnd.drag_item = None;
+        dnd.drag_anchor = None;
         dnd.drag_origin = None;
     }
-    if let (Some(from), Some(pointer), Some(origin)) = (
-        dnd.drag_from,
-        ui.input(|i| i.pointer.latest_pos()),
-        dnd.drag_origin,
-    ) {
+    // Live reorder: the dragged row moves to `anchor + round(pointer Δ /
+    // pitch)` — the pointer's whole-row displacement from the press point,
+    // rounded. Rounding (instead of a nearest-handle search) is what stops
+    // the flicker: a nearest-handle target flips back and forth between
+    // the two adjacent rows while the pointer rests between them, while a
+    // rounded displacement is stable until the gesture travels a whole
+    // pitch. Sub-pitch movement rounds to zero, so a bare press never
+    // reorders.
+    if let (Some(item), Some(anchor), Some(origin)) =
+        (dnd.drag_item, dnd.drag_anchor, dnd.drag_origin)
+        && let Some(pointer) = ui.input(|i| i.pointer.latest_pos())
+    {
         let pitch = dnd
             .handles
             .get(1)
             .zip(dnd.handles.first())
             .map_or(f32::INFINITY, |(b, a)| (b.center().y - a.center().y).abs());
-        let moved = (pointer - origin).length() >= pitch / 2.0;
-        let target = moved.then(|| {
-            dnd.handles
+        if pitch.is_finite() && pitch > 0.0 {
+            let shift = ((pointer.y - origin.y) / pitch).round() as isize;
+            let desired = (anchor as isize + shift).clamp(0, len as isize - 1) as usize;
+            let mut pos = inputs
+                .order_current
                 .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != from)
-                .min_by(|(_, a), (_, b)| {
-                    let da = (a.center() - pointer).length_sq();
-                    let db = (b.center() - pointer).length_sq();
-                    da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-                })
-                .map(|(i, _)| i)
-        });
-        if let Some(Some(target)) = target
-            && target != from
-        {
-            inputs.order_current.swap(from, target);
-            dnd.drag_from = Some(target);
+                .position(|&i| i == item)
+                .unwrap_or(desired);
+            while pos < desired {
+                inputs.order_current.swap(pos, pos + 1);
+                pos += 1;
+            }
+            while pos > desired {
+                inputs.order_current.swap(pos, pos - 1);
+                pos -= 1;
+            }
         }
     }
     ui.ctx().data_mut(|d| {

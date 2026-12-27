@@ -1,0 +1,39 @@
+# Vendored fork of `egui_commonmark_backend` 0.27.0 (see README.md): the
+# upstream crate is pulled through `[patch.crates-io]` in the workspace root
+# so the list markers can be centred on the text's optical line and the code
+# block's copy button can use a glyph the bundled fonts actually carry.
+[package]
+name = "egui_commonmark_backend"
+version = "0.27.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Shared code for egui_commonmark and egui_commonmark_macros (vendored fork)"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/lampsitter/egui_commonmark"
+
+[lib]
+name = "egui_commonmark_backend"
+path = "src/lib.rs"
+
+[features]
+better_syntax_highlighting = ["dep:syntect"]
+embedded_image = ["dep:data-url"]
+regex = [
+    "dep:fancy-regex",
+    "dep:bitflags",
+]
+
+[dependencies]
+egui = { version = "0.38", default-features = false }
+egui_extras = { version = "0.38", default-features = false }
+# The code block's copy button draws its icon from here: the upstream
+# literal ("🗐") exists in none of the app's bundled fonts and rendered as
+# tofu.
+egui-phosphor = "0.15"
+pulldown-cmark = { version = "0.13", default-features = false }
+bitflags = { version = "2", optional = true }
+fancy-regex = { version = "0.16", optional = true }
+data-url = { version = "0.3.1", optional = true }
+syntect = { version = "5.0.0", optional = true, default-features = false, features = [
+    "default-fancy",
+] }

@@ -341,6 +341,18 @@ pub struct LearnApp {
 
     // ---- Courses screen
     pub(crate) courses_query: String,
+    /// The Courses browser's header (title + search toolbar + the
+    /// Expand/Collapse-all row) is folded to a lone caret row so the
+    /// course list keeps the whole viewport — in-memory, like
+    /// [`read_header_folded`](Self::read_header_folded).
+    pub(crate) courses_header_folded: bool,
+    /// The Exercise picker's header (title + subtitle + selection
+    /// cluster) folded — see [`courses_header_folded`](Self::courses_header_folded).
+    pub(crate) picker_header_folded: bool,
+    /// The Read tab's list header (title + description + the
+    /// continue-reading/Expand/Collapse toolbar) folded — see
+    /// [`courses_header_folded`](Self::courses_header_folded).
+    pub(crate) read_list_header_folded: bool,
     /// Ids of the courses whose exercise table is expanded (multi-expand).
     pub(crate) expanded_courses: Vec<String>,
     /// The lesson the Read tab's reader has open: `(course_id,
@@ -464,6 +476,9 @@ impl LearnApp {
             practice_n: 20,
             practice_include_new: true,
             courses_query: String::new(),
+            courses_header_folded: false,
+            picker_header_folded: false,
+            read_list_header_folded: false,
             expanded_courses: Vec::new(),
             read_open: None,
             read_auto_marked: false,

@@ -2539,6 +2539,35 @@ fn order_exercise_drag_reorders_rows() {
     assert_eq!(order(&harness), after, "the release keeps the arrangement");
     snapshot(&mut harness, "order-dnd-light");
 
+    // Flicker regression: rest the pointer *between* two rows. The old
+    // nearest-handle target flipped back and forth every frame while the
+    // pointer sat between the two handles (the two rows swapping rapidly);
+    // the rounded pointer displacement swaps once and stays put.
+    let pitch = (handles[1].center().y - handles[0].center().y).abs();
+    let between = egui::pos2(handles[0].center().x, handles[0].center().y + 0.6 * pitch);
+    harness.hover_at(handles[0].center());
+    harness.event(egui::Event::PointerButton {
+        pos: handles[0].center(),
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    harness.event(egui::Event::PointerMoved(between));
+    for _ in 0..4 {
+        harness.step();
+    }
+    let settled = order(&harness);
+    for _ in 0..4 {
+        harness.step();
+    }
+    assert_eq!(
+        order(&harness),
+        settled,
+        "the pointer resting between rows must not re-swap: {settled:?}"
+    );
+    assert_eq!(settled[1], before[1], "0.6 of a pitch swaps row 1 once");
+
     learn_core::fs::remove_file(&db).ok();
 }
 
@@ -2978,6 +3007,158 @@ fn the_nav_toggle_is_gone_in_compact_layout() {
             .is_none(),
         "the dead expand button must not linger in the compact layout"
     );
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// A course shaped like the phone field report's: a long title, a long
+/// id, tag chips and a nested list with inline-code chips (the shape that
+/// made the list markers float above their lines).
+fn field_report_course() -> Course {
+    learn_core::loader::load_str(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("scratch.toml"),
+        r#"
+        [course]
+        id = "c-final-exam"
+        title = "Programming in C — Final Exam Course"
+        tags = ["c", "programming", "exam", "compilers", "pointers"]
+
+        [[lesson]]
+        id = "c-lesson-1"
+        title = "Memory classes, files, function pointers and algorithms"
+        body = """
+Dynamic memory: `malloc`/`free`, arrays and strings. Key points:
+
+- Direct access: a list inserts and removes in place, without
+  moving elements around.
+- Stack (LIFO), queue (FIFO).
+- Hash table: maps a key to a bucket, resolves collisions (e.g. by
+  chaining), average `O(1)`.
+- Recursion: needs a base case; risks stack overflow.
+- Sorting and searching:
+    - *Select sort*: picks the minimum from the remainder.
+    - *Bubble sort*: swaps neighbours (`O(n^2)`).
+    - *Insert sort*: inserts into the sorted part (`O(n^2)`,
+      fast on nearly sorted data).
+    - *qsort*: needs a comparator returning `< 0`, `0`, `> 0`.
+    - *Binary search*: needs a sorted array, worst case `O(log n)`.
+        """
+
+        [[exercise]]
+        id = "c-ex-1"
+        kind = "true_false"
+        prompt = "A stack is LIFO?"
+        answer = true
+        difficulty = 1
+        "#,
+    )
+    .expect("field-report course")
+}
+
+/// The 2026-12-27 phone field report, pinned as regressions:
+///
+/// - **the Courses card shares the toolbar's right edge** — the list's
+///   vertical scrollbar gutter used to inset every card ~18pt right of the
+///   toolbar above (read as "the card spills past the window's left edge":
+///   its right edge stopped short while the left stayed at the margin);
+/// - **the header's fold caret** collapses the header block (search row
+///   included) so the list keeps the whole viewport, and brings it back;
+/// - **the History table's action buttons** sit on one column edge — the
+///   header's empty action cell used to seed the first row narrower than
+///   the button cluster, misaligning it against every later row;
+/// - **the reader's list markers** sit on their lines (snapshot — the
+///   vendored commonmark backend centres them on the text's optical
+///   middle instead of the row's geometric centre).
+#[test]
+fn renders_the_phone_field_report_fixes() {
+    one_harness_at_a_time!();
+    let course = field_report_course();
+    let db = temp_db("phone-fixes");
+    seed(std::slice::from_ref(&course), &db);
+    let app = app(vec![course], db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(390.0, 780.0))
+        .build_eframe(|_cc| app);
+
+    // ---- Courses: card and toolbar share the right edge.
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness
+        .state_mut()
+        .expanded_courses
+        .push("c-final-exam".into());
+    harness.step();
+    let toolbar_right = harness.get_by_label_contains("Add course").rect().right();
+    let card_right = harness
+        .query_all_by_role_and_label(egui::accesskit::Role::Button, "Exercise")
+        .next()
+        .expect("the course card's Exercise button")
+        .rect()
+        .right();
+    assert!(
+        (toolbar_right - card_right) >= 8.0 && (toolbar_right - card_right) <= 20.0,
+        "the course card stops short of the toolbar's right edge: \
+         {toolbar_right} vs {card_right}"
+    );
+    snapshot(&mut harness, "courses-phone-light");
+
+    // ---- The fold caret collapses the header (search row included) and
+    // unfolds it again.
+    harness
+        .query_all_by_label_contains(egui_phosphor::regular::CARET_UP)
+        .next()
+        .expect("the header's fold caret")
+        .click();
+    // The toggle lands mid-frame (the click is processed while the
+    // header renders); a second frame shows the folded layout.
+    harness.step();
+    harness.step();
+    assert!(
+        harness.state().courses_header_folded,
+        "the caret folds the header"
+    );
+    assert!(
+        harness
+            .query_all_by_label_contains("Add course")
+            .next()
+            .is_none(),
+        "the search toolbar folds away with the header"
+    );
+    snapshot(&mut harness, "courses-phone-header-folded-light");
+    harness
+        .query_all_by_label_contains(egui_phosphor::regular::CARET_DOWN)
+        .next()
+        .expect("the fold caret (folded)")
+        .click();
+    harness.step();
+    harness.step();
+    assert!(!harness.state().courses_header_folded, "and unfolds again");
+    harness.get_by_label_contains("Add course");
+
+    // ---- History: every row's delete buttons on one column edge.
+    harness.state_mut().screen = Screen::History;
+    harness.step();
+    let trash_xs: Vec<f32> = harness
+        .query_all_by_label_contains(egui_phosphor::regular::TRASH)
+        .map(|n| n.rect().center().x)
+        .collect();
+    assert!(
+        trash_xs.iter().copied().fold(f32::MIN, f32::max)
+            - trash_xs.iter().copied().fold(f32::MAX, f32::min)
+            < 1.0,
+        "the delete buttons are not on one column edge: {trash_xs:?}"
+    );
+
+    // ---- The reader's list markers (the snapshot pins the alignment).
+    harness.state_mut().screen = Screen::Read;
+    harness
+        .state_mut()
+        .open_lesson(Some(("c-final-exam".to_string(), "c-lesson-1".to_string())));
+    harness.step();
+    harness.step();
+    snapshot(&mut harness, "read-lesson-phone-light");
 
     learn_core::fs::remove_file(&db).ok();
 }

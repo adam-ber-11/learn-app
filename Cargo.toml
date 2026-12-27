@@ -60,6 +60,11 @@ web-sys = { version = "0.3.107", features = [
 learn-core = { path = "crates/learn-core" }
 learn-gui = { path = "crates/learn-gui" }
 
+# The commonmark backend fork (list-marker centring + the code block's copy
+# glyph — see `vendor/egui_commonmark_backend/README.md`).
+[patch.crates-io]
+egui_commonmark_backend = { path = "vendor/egui_commonmark_backend" }
+
 [package]
 name = "learn_app"
 version = "0.3.0"

@@ -297,13 +297,35 @@ impl LearnApp {
     /// lessons.
     fn read_list(&mut self, ui: &mut egui::Ui) {
         let p = self.palette;
-        theme::title_ui(ui, "Read");
-        ui.add_space(2.0);
-        ui.weak(
-            "Theory reading — open a lesson and mark it read, or simply \
-             scroll to its end; read lessons unlock the exercises gated on them.",
-        );
-        ui.add_space(10.0);
+        // The header (title + description + the shortcut/toolbar row) folds
+        // to a lone caret row so the lesson list keeps the whole viewport;
+        // unfolded by default.
+        let folded = self.read_list_header_folded;
+        let mut fold_toggle = false;
+        ui.horizontal(|ui| {
+            theme::title_ui(ui, "Read");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::header_fold_button(
+                    ui,
+                    folded,
+                    "Fold the header — give the lesson list more room",
+                    "Unfold the header",
+                ) {
+                    fold_toggle = true;
+                }
+            });
+        });
+        if fold_toggle {
+            self.read_list_header_folded = !folded;
+        }
+        if !folded {
+            ui.add_space(2.0);
+            ui.weak(
+                "Theory reading — open a lesson and mark it read, or simply \
+                 scroll to its end; read lessons unlock the exercises gated on them.",
+            );
+            ui.add_space(10.0);
+        }
 
         let data = match self.load_browser() {
             Ok(data) => data,
@@ -324,89 +346,99 @@ impl LearnApp {
 
         // Continue reading: the first unread lesson in load order, with
         // its course id.
-        let next_unread: Option<(&str, &widgets::LessonRow)> = groups
-            .iter()
-            .flat_map(|c| c.lessons.iter().map(move |l| (c.id.as_str(), l)))
-            .find(|(_, l)| !l.read);
-
-        // The shortcut and the Expand / Collapse all toolbar (right-aligned,
-        // mirroring the Courses tab) share **one row**: the shortcut's
-        // column is width-capped so the toolbar always fits beside it (the
-        // "next unread" text truncates); windows too narrow for both drop
-        // the toolbar onto its own right-aligned row instead of
-        // overlapping. The two pieces are closures so both layouts reuse
-        // them; the shortcut records its click instead of calling
-        // `open_lesson` — that needs all of `self`, while the controls
-        // closure holds `&mut self.read_collapsed` for its whole life.
-        let read_collapsed = &mut self.read_collapsed;
-        let mut controls = |ui: &mut egui::Ui| {
-            let clicks = widgets::expand_collapse_buttons(
-                ui,
-                !groups.is_empty(),
-                "Collapse every course's lessons",
-                "Expand every course's lessons",
-            );
-            if clicks.collapse {
-                *read_collapsed = groups.iter().map(|c| c.id.clone()).collect();
-            }
-            if clicks.expand {
-                read_collapsed.clear();
-            }
-        };
         let mut continue_with: Option<(String, String)> = None;
-        let mut shortcut = |ui: &mut egui::Ui| {
-            let Some((course_id, lesson)) = next_unread else {
-                return;
-            };
-            ui.horizontal(|ui| {
-                if widgets::primary_button(ui, &p, "Continue reading", vec2(170.0, 30.0), true) {
-                    continue_with = Some((course_id.to_string(), lesson.lesson_id.clone()));
-                }
-                ui.add_space(8.0);
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("next unread: {course_id} · {}", lesson.lesson_id))
-                            .weak(),
-                    )
-                    .truncate(),
-                );
-            });
-        };
+        if !folded {
+            let next_unread: Option<(&str, &widgets::LessonRow)> = groups
+                .iter()
+                .flat_map(|c| c.lessons.iter().map(move |l| (c.id.as_str(), l)))
+                .find(|(_, l)| !l.read);
 
-        // The toolbar's width (two small buttons + spacing), the
-        // shortcut's button, and the "next unread" label's comfortable
-        // width: below their sum the two stack instead of squeezing into
-        // one row — the label used to truncate to "next unread: englis…"
-        // on narrow windows.
-        const CONTROLS_RESERVE: f32 = 240.0;
-        const SHORTCUT_MIN: f32 = 178.0;
-        const LABEL_RESERVE: f32 = 300.0;
-        if widgets::toolbar_fits(ui, CONTROLS_RESERVE + SHORTCUT_MIN + LABEL_RESERVE) {
-            // One row: cap the shortcut's column so the toolbar always
-            // fits beside it.
-            let cap = ui.available_width() - CONTROLS_RESERVE;
-            ui.horizontal(|ui| {
+            // The shortcut and the Expand / Collapse all toolbar (right-aligned,
+            // mirroring the Courses tab) share **one row**: the shortcut's
+            // column is width-capped so the toolbar always fits beside it (the
+            // "next unread" text truncates); windows too narrow for both drop
+            // the toolbar onto its own right-aligned row instead of
+            // overlapping. The two pieces are closures so both layouts reuse
+            // them; the shortcut records its click instead of calling
+            // `open_lesson` — that needs all of `self`, while the controls
+            // closure holds `&mut self.read_collapsed` for its whole life.
+            let read_collapsed = &mut self.read_collapsed;
+            let mut controls = |ui: &mut egui::Ui| {
+                let clicks = widgets::expand_collapse_buttons(
+                    ui,
+                    !groups.is_empty(),
+                    "Collapse every course's lessons",
+                    "Expand every course's lessons",
+                );
+                if clicks.collapse {
+                    *read_collapsed = groups.iter().map(|c| c.id.clone()).collect();
+                }
+                if clicks.expand {
+                    read_collapsed.clear();
+                }
+            };
+            let mut shortcut = |ui: &mut egui::Ui| {
+                let Some((course_id, lesson)) = next_unread else {
+                    return;
+                };
                 ui.horizontal(|ui| {
-                    ui.set_max_width(cap);
-                    shortcut(ui);
+                    if widgets::primary_button(ui, &p, "Continue reading", vec2(170.0, 30.0), true)
+                    {
+                        continue_with = Some((course_id.to_string(), lesson.lesson_id.clone()));
+                    }
+                    ui.add_space(8.0);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "next unread: {course_id} · {}",
+                                lesson.lesson_id
+                            ))
+                            .weak(),
+                        )
+                        .truncate(),
+                    );
                 });
-                controls(ui);
-            });
-        } else {
-            ui.horizontal(|ui| shortcut(ui));
-            ui.add_space(8.0);
-            // The horizontal wrapper bounds the controls' row height —
-            // without it the RTL child's `Align::Center` would centre the
-            // buttons in the panel's *remaining* height.
-            ui.horizontal(|ui| controls(ui));
+            };
+
+            // The toolbar's width (two small buttons + spacing), the
+            // shortcut's button, and the "next unread" label's comfortable
+            // width: below their sum the two stack instead of squeezing into
+            // one row — the label used to truncate to "next unread: englis…"
+            // on narrow windows.
+            const CONTROLS_RESERVE: f32 = 240.0;
+            const SHORTCUT_MIN: f32 = 178.0;
+            const LABEL_RESERVE: f32 = 300.0;
+            if widgets::toolbar_fits(ui, CONTROLS_RESERVE + SHORTCUT_MIN + LABEL_RESERVE) {
+                // One row: cap the shortcut's column so the toolbar always
+                // fits beside it.
+                let cap = ui.available_width() - CONTROLS_RESERVE;
+                ui.horizontal(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.set_max_width(cap);
+                        shortcut(ui);
+                    });
+                    controls(ui);
+                });
+            } else {
+                ui.horizontal(|ui| shortcut(ui));
+                ui.add_space(8.0);
+                // The horizontal wrapper bounds the controls' row height —
+                // without it the RTL child's `Align::Center` would centre the
+                // buttons in the panel's *remaining* height.
+                ui.horizontal(|ui| controls(ui));
+            }
         }
         ui.add_space(10.0);
         if let Some((course_id, lesson_id)) = continue_with {
             self.open_lesson(Some((course_id, lesson_id)));
         }
 
+        // See the Courses tab: the scrollbar's gutter used to inset the
+        // course cards right of the toolbar above; hidden, they keep the
+        // full content width (wheel / touch / drag still scroll).
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
+            .scroll_bar_visibility(egui::containers::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, |ui| {
                 for info in groups {
                     let collapsed = self.read_collapsed.iter().any(|id| id == &info.id);

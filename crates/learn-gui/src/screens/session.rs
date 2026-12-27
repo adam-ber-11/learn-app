@@ -409,8 +409,31 @@ impl LearnApp {
 
     fn picker(&mut self, ui: &mut egui::Ui) -> Phase {
         let p = self.palette;
-        theme::title_ui(ui, "Exercise");
-        ui.add_space(2.0);
+        // The header (title + subtitle + selection cluster) folds to a
+        // lone caret row so the course list keeps the whole viewport;
+        // unfolded by default (a per-visit affordance, not a persisted
+        // preference — same idiom as the reader's header fold).
+        let folded = self.picker_header_folded;
+        let mut fold_toggle = false;
+        ui.horizontal(|ui| {
+            theme::title_ui(ui, "Exercise");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if widgets::header_fold_button(
+                    ui,
+                    folded,
+                    "Fold the header — give the course list more room",
+                    "Unfold the header",
+                ) {
+                    fold_toggle = true;
+                }
+            });
+        });
+        if fold_toggle {
+            self.picker_header_folded = !folded;
+        }
+        if !folded {
+            ui.add_space(2.0);
+        }
 
         // The header row: the subtitle on the left and — when both fit —
         // the selection cluster (count + right-aligned "Select all" /
@@ -427,8 +450,10 @@ impl LearnApp {
         const SELECTION_CLUSTER_MIN: f32 = 380.0;
 
         if self.courses.is_empty() {
-            ui.weak(SUBTITLE);
-            ui.add_space(10.0);
+            if !folded {
+                ui.weak(SUBTITLE);
+                ui.add_space(10.0);
+            }
             ui.weak("No courses found — check the courses directory.");
             return Phase::Picking;
         }
@@ -436,10 +461,10 @@ impl LearnApp {
         // Selection shortcuts: each button is disabled once it has nothing
         // left to do, so the pair can never fight the per-course
         // checkboxes.
-        let count = self.selected.iter().filter(|&&b| b).count();
-        let total = self.courses.len();
         let mut selection_changed = false;
-        {
+        if !folded {
+            let count = self.selected.iter().filter(|&&b| b).count();
+            let total = self.courses.len();
             // Which row of the selection cluster to render: `Header` is
             // the subtitle's row (subtitle left, cluster right),
             // `Cluster` a lone cluster row, and the narrow-window
@@ -541,6 +566,10 @@ impl LearnApp {
         let available = ui.available_height();
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
+            // See the Courses tab: the scrollbar's gutter used to inset the
+            // course cards right of the header above; hidden, they keep the
+            // full content width (wheel / touch / drag still scroll).
+            .scroll_bar_visibility(egui::containers::scroll_area::ScrollBarVisibility::AlwaysHidden)
             // Low floor on purpose: on short windows with the options
             // open, the card needs the leftover pixels more than the
             // list does — the list scrolls, and the card scrolls inside

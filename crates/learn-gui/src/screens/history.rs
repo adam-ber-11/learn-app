@@ -21,12 +21,6 @@ use super::super::widgets;
 /// rows) keeps the column honest; the label truncates as a safety net.
 const ID_COL_W: f32 = 68.0;
 
-/// Fixed width of the header's spare (action-button) column. An empty
-/// label measures 0 wide, so the first data row's right-to-left button
-/// cluster overflowed leftwards over the id; a sized empty header cell
-/// seeds the column with the buttons' real width instead.
-const ACTION_COL_W: f32 = 84.0;
-
 /// Upper bound for the table's vertical scroll area (header + ~10 rows).
 /// Without it a long session list grows past the panel — and the
 /// horizontal scrollbar (which sits at the scroll area's bottom) drops
@@ -153,11 +147,44 @@ impl LearnApp {
                             .show(ui, |ui| {
                                 ui.label(egui::RichText::new("Id").small().weak());
                             });
-                        // The action column's header cell: sized like the
-                        // button cluster for the same reason.
-                        egui::Frame::new()
-                            .inner_margin(egui::Margin::symmetric((ACTION_COL_W / 2.0) as i8, 0))
-                            .show(ui, |_ui| {});
+                        // The action column's header cell: an *invisible
+                        // replica* of the data rows' button cluster (the
+                        // edge spacer + the two icon buttons at their real
+                        // width). The grid seeds a row's column widths from
+                        // the previous row's cell rects, so an empty cell —
+                        // narrower than the buttons — left the first data
+                        // row's cluster short of the final column width and
+                        // its buttons misaligned against every later row.
+                        // Right-to-left, like the data cell: a grid cell's
+                        // content hugs the column edge its layout aligns to,
+                        // so an LTR replica would sit at the column's left
+                        // edge instead of its right.
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add_sized(
+                                [widgets::TABLE_ROW_END_EDGE, 0.0],
+                                egui::Label::new("").selectable(false),
+                            );
+                            for glyph in
+                                [egui_phosphor::regular::BROOM, egui_phosphor::regular::TRASH]
+                            {
+                                ui.add(
+                                    egui::Button::new(
+                                        egui::RichText::new(glyph)
+                                            .color(egui::Color32::TRANSPARENT),
+                                    )
+                                    .small()
+                                    // Transparent fill *and* stroke, not
+                                    // `frame(false)`: the data cells'
+                                    // buttons carry a 1pt stroke whose
+                                    // width the allocation counts, and a
+                                    // frameless replica would seed the
+                                    // column a couple of pt narrow.
+                                    .fill(egui::Color32::TRANSPARENT)
+                                    .stroke(egui::Stroke::new(1.0, egui::Color32::TRANSPARENT))
+                                    .sense(egui::Sense::hover()),
+                                );
+                            }
+                        });
                         ui.end_row();
 
                         for row in rows {

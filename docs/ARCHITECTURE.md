@@ -88,6 +88,11 @@ Rules:
   │   │                       #   pre-wasm entry dialog) + Trunk.toml
   │   └── learn.png (favicon)
  ├── courses/                 # fixture courses (math/english/logic/theory/latex) + docs/ specs
+ ├── vendor/                  # vendored dependency forks:
+ │   └── egui_commonmark_backend/
+ │                           #   the commonmark backend fork (list-marker
+ │                           #   centring + the code block's copy glyph —
+ │                           #   DECISIONS "Markdown rendering fork")
  └── tests/                  # root-crate tests: cli_smoke, report_tests
      (core tests live in crates/learn-core/tests/: engine/grading/storage)
 ```
@@ -252,6 +257,7 @@ backup API), a full bundle (zip — database + course files +
 | `sha2` | content hashing |
 | `uuid` | session + attempt ids (v4) |
 | `eframe` 0.38 / `egui_commonmark` 0.27 | GUI — `crates/learn-gui` crate, behind the root's default-on `gui` feature |
+| `egui_commonmark_backend` (vendored) | the commonmark backend fork — `vendor/`, DECISIONS "Markdown rendering fork" |
 | `rfd` 0.18 | native file dialogs (add course, backup import/export) — xdg-portal on Linux, no GTK build dep |
 | `latex-rust` 3 (`png`) + `png` | LaTeX `$…$` → PNG → egui textures (embedded STIX Two Math) |
 | `egui_phosphor` 0.15 | Phosphor icon font (glyph fallback for icons) |

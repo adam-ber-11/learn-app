@@ -1139,11 +1139,10 @@ dependencies = [
 [[package]]
 name = "egui_commonmark_backend"
 version = "0.27.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ebcc8f62bfd64ffe5c922d87bd6519b735be9653972d4da07e3078b1144518c"
 dependencies = [
  "bitflags 2.13.2",
  "egui",
+ "egui-phosphor",
  "egui_extras",
  "fancy-regex",
  "pulldown-cmark",
