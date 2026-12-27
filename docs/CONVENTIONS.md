@@ -25,7 +25,8 @@ How the codebase is built and what "done" means.
 
 ## Definition of done (per milestone / feature)
 
-1. `cargo test --workspace` green, `cargo clippy --workspace --all-targets`
+1. `cargo test --workspace` green, `cargo fmt --check` clean (CI gates it —
+   run it before committing), `cargo clippy --workspace --all-targets`
    clean — **and** `cargo clippy --workspace --all-targets
    --no-default-features` clean (the headless build), no `unwrap()` outside
    tests.

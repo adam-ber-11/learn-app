@@ -124,66 +124,79 @@ impl LearnApp {
         let mut overwrite = false;
         let mut cancel = false;
 
-        dialog_window(ctx, "File name already taken", 260.0, 170.0, |ui: &mut egui::Ui, max_w: f32, _max_h: f32| {
-            ui.set_width(500.0f32.min(max_w));
-            ui.add(
-                egui::Label::new(
-                    RichText::new(format!(
-                        "`{file_name}` already exists in the courses directory."
-                    ))
-                    .color(p.text),
-                )
-                .wrap(),
-            );
-            ui.add_space(4.0);
-            ui.weak("Copy the picked file under a different name — or overwrite the existing one.");
-            ui.add_space(8.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut d.target)
-                    .hint_text("file name")
-                    .desired_width((max_w - 40.0).clamp(160.0, 360.0)),
-            );
-            // Live validity check — also drives the Add button's state.
-            let trimmed = d.target.trim().to_string();
-            let issue = validate_new_name(&dir, &trimmed).err();
-            ui.add_space(4.0);
-            match &issue {
-                None => {
-                    let saved_as = final_name(&trimmed);
-                    if saved_as != trimmed {
-                        ui.weak(format!("Saved as `{saved_as}`."));
+        dialog_window(
+            ctx,
+            "File name already taken",
+            260.0,
+            170.0,
+            |ui: &mut egui::Ui, max_w: f32, _max_h: f32| {
+                ui.set_width(500.0f32.min(max_w));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!(
+                            "`{file_name}` already exists in the courses directory."
+                        ))
+                        .color(p.text),
+                    )
+                    .wrap(),
+                );
+                ui.add_space(4.0);
+                ui.weak(
+                    "Copy the picked file under a different name — or overwrite the existing one.",
+                );
+                ui.add_space(8.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut d.target)
+                        .hint_text("file name")
+                        .desired_width((max_w - 40.0).clamp(160.0, 360.0)),
+                );
+                // Live validity check — also drives the Add button's state.
+                let trimmed = d.target.trim().to_string();
+                let issue = validate_new_name(&dir, &trimmed).err();
+                ui.add_space(4.0);
+                match &issue {
+                    None => {
+                        let saved_as = final_name(&trimmed);
+                        if saved_as != trimmed {
+                            ui.weak(format!("Saved as `{saved_as}`."));
+                        }
+                    }
+                    Some(NameIssue::Empty) => {
+                        ui.colored_label(p.wrong, "The name is empty.");
+                    }
+                    Some(NameIssue::Separator) => {
+                        ui.colored_label(p.wrong, "A file name only — no path separators.");
+                    }
+                    Some(NameIssue::Taken) => {
+                        ui.colored_label(p.wrong, format!("`{trimmed}` is already taken."));
                     }
                 }
-                Some(NameIssue::Empty) => {
-                    ui.colored_label(p.wrong, "The name is empty.");
-                }
-                Some(NameIssue::Separator) => {
-                    ui.colored_label(p.wrong, "A file name only — no path separators.");
-                }
-                Some(NameIssue::Taken) => {
-                    ui.colored_label(p.wrong, format!("`{trimmed}` is already taken."));
-                }
-            }
-            ui.add_space(10.0);
-            // Same split as the merge dialog: *Overwrite* (the escape
-            // hatch) on the left, the rename decision on the right.
-            ui.horizontal(|ui| {
-                if ui
-                    .button("Overwrite")
-                    .on_hover_text(format!("Replace `{file_name}` in the courses directory"))
-                    .clicked()
-                {
-                    overwrite = true;
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
+                ui.add_space(10.0);
+                // Same split as the merge dialog: *Overwrite* (the escape
+                // hatch) on the left, the rename decision on the right.
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Overwrite")
+                        .on_hover_text(format!("Replace `{file_name}` in the courses directory"))
+                        .clicked()
+                    {
+                        overwrite = true;
                     }
-                    add =
-                        widgets::primary_button(ui, &p, "Add", vec2(100.0, 28.0), issue.is_none());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                        add = widgets::primary_button(
+                            ui,
+                            &p,
+                            "Add",
+                            vec2(100.0, 28.0),
+                            issue.is_none(),
+                        );
+                    });
                 });
-            });
-        });
+            },
+        );
 
         if cancel {
             self.rename_dialog = None;
@@ -271,110 +284,119 @@ impl LearnApp {
         let mut do_replace = false;
         let mut cancel = false;
 
-        dialog_window(ctx, "Merge courses", 310.0, 210.0, |ui: &mut egui::Ui, max_w: f32, max_h: f32| {
-            ui.set_width(600.0f32.min(max_w));
-            ui.add(
-                egui::Label::new(theme::message_with_code(
-                    &format!(
-                        "Course id `{}` is already used by “{base_title}” — two files \
+        dialog_window(
+            ctx,
+            "Merge courses",
+            310.0,
+            210.0,
+            |ui: &mut egui::Ui, max_w: f32, max_h: f32| {
+                ui.set_width(600.0f32.min(max_w));
+                ui.add(
+                    egui::Label::new(theme::message_with_code(
+                        &format!(
+                            "Course id `{}` is already used by “{base_title}” — two files \
                              may not share an id. Replace that course with the picked \
                              file, or merge the exercises:",
-                        d.target_id
-                    ),
-                    &p,
-                    ui.style(),
-                    ui.text_valign(),
-                ))
-                .wrap(),
-            );
-            ui.add_space(8.0);
-            if conflicts.is_empty() {
-                ui.weak(format!(
-                    "No colliding ids — the merge would add {added} exercise(s)/lesson(s)."
-                ));
-            } else {
-                // Wrapped like the rows below: a non-wrapping row here
-                // would inflate the scroll content's width on a phone and
-                // push the per-collision radios' wrap point past the
-                // viewport (clipping them at the screen edge).
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new(format!("{} colliding id(s):", conflicts.len()))
-                            .strong()
-                            .color(p.text),
-                    );
-                    ui.add_space(10.0);
-                    ui.weak("set all:");
-                    // Prefill every collision at once — each row stays
-                    // individually adjustable afterwards.
-                    for (label, strategy, hint) in MERGE_STRATEGIES {
-                        if ui.small_button(label).on_hover_text(hint).clicked() {
-                            for (id, _) in &conflicts {
-                                d.strategies.insert(id.clone(), strategy);
+                            d.target_id
+                        ),
+                        &p,
+                        ui.style(),
+                        ui.text_valign(),
+                    ))
+                    .wrap(),
+                );
+                ui.add_space(8.0);
+                if conflicts.is_empty() {
+                    ui.weak(format!(
+                        "No colliding ids — the merge would add {added} exercise(s)/lesson(s)."
+                    ));
+                } else {
+                    // Wrapped like the rows below: a non-wrapping row here
+                    // would inflate the scroll content's width on a phone and
+                    // push the per-collision radios' wrap point past the
+                    // viewport (clipping them at the screen edge).
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(format!("{} colliding id(s):", conflicts.len()))
+                                .strong()
+                                .color(p.text),
+                        );
+                        ui.add_space(10.0);
+                        ui.weak("set all:");
+                        // Prefill every collision at once — each row stays
+                        // individually adjustable afterwards.
+                        for (label, strategy, hint) in MERGE_STRATEGIES {
+                            if ui.small_button(label).on_hover_text(hint).clicked() {
+                                for (id, _) in &conflicts {
+                                    d.strategies.insert(id.clone(), strategy);
+                                }
                             }
                         }
-                    }
-                });
-                ui.add_space(4.0);
-                // The list yields height to the dialog's fixed chrome on
-                // short (landscape-phone) viewports instead of spilling
-                // past the window edge.
-                egui::ScrollArea::vertical()
-                    .max_height((max_h - 260.0).clamp(80.0, 220.0))
-                    .show(ui, |ui| {
-                        // Keep the rows clear of the floating vertical
-                        // scrollbar at the area's right edge.
-                        ui.set_width((ui.available_width() - 14.0).max(80.0));
-                        for (id, kind) in &conflicts {
-                            // Wrapped: a phone-width dialog folds the
-                            // per-collision radios onto more lines.
-                            ui.horizontal_wrapped(|ui| {
-                                ui.monospace(id);
-                                ui.weak(format!("({kind})"));
-                                ui.add_space(10.0);
-                                let mut cur = d.strategies.get(id).copied().unwrap_or_default();
-                                for (label, strategy, hint) in MERGE_STRATEGIES {
-                                    ui.radio_value(&mut cur, strategy, label)
-                                        .on_hover_text(hint);
-                                }
-                                d.strategies.insert(id.clone(), cur);
-                            });
-                        }
                     });
-                ui.add_space(4.0);
-                ui.weak(if added == 0 {
+                    ui.add_space(4.0);
+                    // The list yields height to the dialog's fixed chrome on
+                    // short (landscape-phone) viewports instead of spilling
+                    // past the window edge.
+                    egui::ScrollArea::vertical()
+                        .max_height((max_h - 260.0).clamp(80.0, 220.0))
+                        .show(ui, |ui| {
+                            // Keep the rows clear of the floating vertical
+                            // scrollbar at the area's right edge.
+                            ui.set_width((ui.available_width() - 14.0).max(80.0));
+                            for (id, kind) in &conflicts {
+                                // Wrapped: a phone-width dialog folds the
+                                // per-collision radios onto more lines.
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.monospace(id);
+                                    ui.weak(format!("({kind})"));
+                                    ui.add_space(10.0);
+                                    let mut cur = d.strategies.get(id).copied().unwrap_or_default();
+                                    for (label, strategy, hint) in MERGE_STRATEGIES {
+                                        ui.radio_value(&mut cur, strategy, label)
+                                            .on_hover_text(hint);
+                                    }
+                                    d.strategies.insert(id.clone(), cur);
+                                });
+                            }
+                        });
+                    ui.add_space(4.0);
+                    ui.weak(if added == 0 {
                     "These choices add no new exercises or lessons.".to_string()
                 } else {
                     format!(
                         "These choices would add {added} exercise(s)/lesson(s) to the merged course."
                     )
                 });
-            }
-            if let Some(err) = &d.error {
-                ui.add_space(6.0);
-                ui.add(egui::Label::new(RichText::new(err).color(p.wrong)).wrap());
-            }
-            ui.add_space(10.0);
-            // The two whole-course paths, separated: *Replace* (the
-            // escape hatch — skip merging entirely) on the left, the
-            // merge decision on the right, matching the native
-            // picker's [primary][cancel] placement.
-            ui.horizontal(|ui| {
-                if ui
-                    .button("Replace")
-                    .on_hover_text("Replace the existing course with the picked file (no merge)")
-                    .clicked()
-                {
-                    do_replace = true;
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
+                if let Some(err) = &d.error {
+                    ui.add_space(6.0);
+                    ui.add(egui::Label::new(RichText::new(err).color(p.wrong)).wrap());
+                }
+                ui.add_space(10.0);
+                // The two whole-course paths, separated: *Replace* (the
+                // escape hatch — skip merging entirely) on the left, the
+                // merge decision on the right, matching the native
+                // picker's [primary][cancel] placement.
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Replace")
+                        .on_hover_text(
+                            "Replace the existing course with the picked file (no merge)",
+                        )
+                        .clicked()
+                    {
+                        do_replace = true;
                     }
-                    do_merge = widgets::primary_button(ui, &p, "Merge", vec2(110.0, 28.0), true);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                        do_merge =
+                            widgets::primary_button(ui, &p, "Merge", vec2(110.0, 28.0), true);
+                    });
                 });
-            });
-        });
+            },
+        );
 
         if cancel {
             self.merge_dialog = None;
@@ -422,48 +444,55 @@ impl LearnApp {
         let mut do_remove = false;
         let mut cancel = false;
 
-        dialog_window(ctx, "Remove course", 250.0, 160.0, |ui: &mut egui::Ui, max_w: f32, _max_h: f32| {
-            ui.set_width(480.0f32.min(max_w));
-            let what = match (&title, &file_name) {
-                (Some(t), Some(f)) => format!("“{t}” and its file `{f}`"),
-                (Some(t), None) => format!("“{t}”"),
-                (None, _) => format!("course `{}`", d.course_id),
-            };
-            ui.add(
-                egui::Label::new(theme::code_spans(
-                    &format!("Remove {what}?"),
-                    &p,
-                    ui.style(),
-                    ui.text_valign(),
-                    true,
-                ))
-                .wrap(),
-            );
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut d.remove_records, "");
+        dialog_window(
+            ctx,
+            "Remove course",
+            250.0,
+            160.0,
+            |ui: &mut egui::Ui, max_w: f32, _max_h: f32| {
+                ui.set_width(480.0f32.min(max_w));
+                let what = match (&title, &file_name) {
+                    (Some(t), Some(f)) => format!("“{t}” and its file `{f}`"),
+                    (Some(t), None) => format!("“{t}”"),
+                    (None, _) => format!("course `{}`", d.course_id),
+                };
                 ui.add(
-                    egui::Label::new(
-                        RichText::new(
-                            "Also remove its progress, attempts and history from the database",
-                        )
-                        .color(p.text),
-                    )
+                    egui::Label::new(theme::code_spans(
+                        &format!("Remove {what}?"),
+                        &p,
+                        ui.style(),
+                        ui.text_valign(),
+                        true,
+                    ))
                     .wrap(),
                 );
-            });
-            ui.add_space(10.0);
-            // Bottom-right button row, matching the native file
-            // picker's [primary][cancel] placement.
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                    do_remove = widgets::primary_button(ui, &p, "Remove", vec2(110.0, 28.0), true);
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut d.remove_records, "");
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(
+                                "Also remove its progress, attempts and history from the database",
+                            )
+                            .color(p.text),
+                        )
+                        .wrap(),
+                    );
                 });
-            });
-        });
+                ui.add_space(10.0);
+                // Bottom-right button row, matching the native file
+                // picker's [primary][cancel] placement.
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Cancel").clicked() {
+                            cancel = true;
+                        }
+                        do_remove =
+                            widgets::primary_button(ui, &p, "Remove", vec2(110.0, 28.0), true);
+                    });
+                });
+            },
+        );
 
         if cancel {
             self.remove_dialog = None;

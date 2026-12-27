@@ -126,9 +126,10 @@ fn is_course_file(p: &Path) -> bool {
         && !p
             .file_name()
             .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-        && (p.extension().is_some_and(|x| x.eq_ignore_ascii_case("toml"))
-            || p
-                .file_name()
+        && (p
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("toml"))
+            || p.file_name()
                 .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().contains(".toml.")))
 }
 
@@ -422,8 +423,7 @@ mod tests {
     /// `load_dir`, while stray non-course files in the dir stay skipped.
     #[test]
     fn load_dir_accepts_double_extension_course_files() {
-        let dir =
-            std::env::temp_dir().join(format!("learn_loader_dbl_{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("learn_loader_dbl_{}", uuid::Uuid::new_v4()));
         crate::fs::create_dir_all(&dir).unwrap();
         crate::fs::write(
             dir.join("exam.toml.txt"),

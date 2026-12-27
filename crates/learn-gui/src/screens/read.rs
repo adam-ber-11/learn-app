@@ -375,14 +375,9 @@ impl LearnApp {
                         let text_rows = |ui: &mut egui::Ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(
-                                    RichText::new(&info.title)
-                                        .strong()
-                                        .color(p.text)
-                                        .size(15.0),
+                                    RichText::new(&info.title).strong().color(p.text).size(15.0),
                                 );
-                                ui.label(
-                                    RichText::new(format!("· {}", info.id)).weak().size(15.0),
-                                );
+                                ui.label(RichText::new(format!("· {}", info.id)).weak().size(15.0));
                             });
                             ui.add_space(4.0);
                             ui.horizontal_wrapped(|ui| {
@@ -412,9 +407,7 @@ impl LearnApp {
                                 egui_phosphor::regular::CARET_DOWN
                             };
                             if ui
-                                .add(
-                                    egui::Button::new(caret).small().frame_when_inactive(false),
-                                )
+                                .add(egui::Button::new(caret).small().frame_when_inactive(false))
                                 .clicked()
                             {
                                 if collapsed {

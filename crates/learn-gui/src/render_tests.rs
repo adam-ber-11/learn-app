@@ -1477,7 +1477,9 @@ fn renders_the_courses_table_in_a_phone_window() {
     // the title (the badge stays inline) instead of offsetting it.
     let course = &courses[0];
     let lesson = course.lessons.first().expect("fixture lessons");
-    harness.state_mut().set_lesson_read(&course.meta.id, &lesson.id, true);
+    harness
+        .state_mut()
+        .set_lesson_read(&course.meta.id, &lesson.id, true);
     harness.step();
     snapshot(&mut harness, "phone-courses-lesson-read-light");
 
