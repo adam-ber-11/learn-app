@@ -40,6 +40,7 @@ pub(crate) struct FeedbackView {
     pub(crate) hinted: bool,
     pub(crate) explanation: Option<String>,
     pub(crate) correct_answer: Option<String>,
+    pub(crate) user_answer: Option<String>,
     pub(crate) interval_days: f64,
     pub(crate) due: String,
 }
@@ -52,6 +53,7 @@ impl FeedbackView {
             hinted: fb.hinted,
             explanation: fb.explanation.map(str::to_owned),
             correct_answer: fb.correct_answer.clone(),
+            user_answer: fb.user_answer.clone(),
             interval_days: fb.interval_days,
             due: fb.due.format("%Y-%m-%d %H:%M UTC").to_string(),
         }
@@ -1259,6 +1261,25 @@ impl LearnApp {
                         ui.separator();
                         ui.add_space(6.0);
                         self.markdown(ui, explanation);
+                    }
+                    // The user's own answer above the key: the wrong /
+                    // near-miss pairing that makes the verdict readable.
+                    // Skipped when it *is* the canonical answer (a correct
+                    // attempt would otherwise repeat the same line twice).
+                    if let Some(answer) = &fb.user_answer
+                        && fb.correct_answer.as_deref() != Some(answer.as_str())
+                    {
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.weak("your answer:");
+                            // Wrapping: a long answer (a free-text entry, a
+                            // match board) must not run past the card edge
+                            // on a phone — same as the correct-answer line.
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(answer.clone()).monospace())
+                                    .wrap(),
+                            );
+                        });
                     }
                     if let Some(answer) = &fb.correct_answer {
                         ui.add_space(6.0);

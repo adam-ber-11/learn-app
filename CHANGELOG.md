@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **The feedback card shows your answer** — the review screen (the
+  wrong / near-miss / partial-credit page) now renders what you actually
+  answered above the canonical answer ("your answer: finish" over
+  "correct answer: start"), for every kind that carries answer text:
+  picked options resolve through the presentation shuffle, `match` renders
+  as `left = your pick`, typed entries and orders render as typed. A
+  correct attempt whose answer equals the key skips the line (no
+  duplicate); the CLI `session` feedback prints it too.
+
 ## [0.3.0] — 2026-12-27
 
 ### Added

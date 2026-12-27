@@ -124,6 +124,10 @@ pub struct Feedback<'a> {
     /// (choice / order / match / numeric / fill_blank / free_text);
     /// `None` for `flashcard`.
     pub correct_answer: Option<String>,
+    /// Human-readable rendering of what the *user* answered (the twin of
+    /// [`correct_answer`]); `None` for `flashcard` (self-graded) and when
+    /// the answer shape carries no displayable text.
+    pub user_answer: Option<String>,
 }
 
 /// The session state machine: courses + storage + FSRS config + seed source.
@@ -202,6 +206,10 @@ struct Current {
     /// on the repeat.
     early: bool,
     weak: bool,
+    /// The choice kinds' display permutation (see [`NextUp::display_options`])
+    /// — [`Engine::submit`] needs it to render the user's picked options as
+    /// text in the [`Feedback`].
+    display_options: Option<Vec<usize>>,
 }
 
 /// How a practice (adaptive-feed) session ends.
@@ -919,6 +927,7 @@ impl Engine {
             interval_days: next_state.interval_days,
             due: next_state.due,
             correct_answer: correct_answer(exercise),
+            user_answer: user_answer(exercise, answer, current.display_options.as_deref()),
         })
     }
 
@@ -1096,6 +1105,7 @@ impl Engine {
             seed,
             early,
             weak,
+            display_options: display_options.clone(),
         });
         self.graded = false;
 
@@ -1262,6 +1272,57 @@ pub fn correct_answer(exercise: &Exercise) -> Option<String> {
     }
 }
 
+/// Human-readable rendering of what the *user* answered — the twin of
+/// [`correct_answer`], for the feedback screen's "your answer" line.
+/// `None` for `flashcard` (self-graded: the rating carries the signal) and
+/// when the answer shape carries no displayable text.
+///
+/// `display_options` is the presentation shuffle of the last serve (see
+/// [`NextUp::display_options`]): a [`UserAnswer::Choice`] /
+/// [`UserAnswer::Choices`] stores *display* positions, and without the
+/// permutation the picked option texts cannot be recovered.
+pub fn user_answer(
+    exercise: &Exercise,
+    answer: &UserAnswer,
+    display_options: Option<&[usize]>,
+) -> Option<String> {
+    // Display position → the option's text (choice kinds only).
+    let option_text = |pos: usize| -> Option<String> {
+        let idx = display_options?.get(pos).copied()?;
+        match &exercise.kind {
+            ExerciseKind::MultipleChoice { options, .. }
+            | ExerciseKind::MultiSelect { options, .. } => options.get(idx).cloned(),
+            _ => None,
+        }
+    };
+    let text = match answer {
+        UserAnswer::Choice(pos) => option_text(*pos)?,
+        UserAnswer::Choices(positions) => {
+            let parts: Option<Vec<String>> = positions.iter().map(|p| option_text(*p)).collect();
+            parts?.join(", ")
+        }
+        UserAnswer::Bool(b) => b.to_string(),
+        UserAnswer::Number(n) => format!("{n}"),
+        // One entry per blank (fill_blank) or a single entry (free_text):
+        // the same joined rendering the correct answer uses.
+        UserAnswer::Texts(entries) => entries.join(", "),
+        UserAnswer::Order(items) => items.join(" → "),
+        // The user's right-hand string per canonical pair — render with
+        // the pair's left so the line reads like the answer key.
+        UserAnswer::Match(rights) => match &exercise.kind {
+            ExerciseKind::Match { pairs } => pairs
+                .iter()
+                .zip(rights.iter())
+                .map(|(p, r)| format!("{} = {}", p.left, r))
+                .collect::<Vec<_>>()
+                .join("; "),
+            _ => rights.join("; "),
+        },
+        UserAnswer::SelfGrade(_) => return None,
+    };
+    Some(text)
+}
+
 /// A seeded permutation of `0..n` (CONVENTIONS: every shuffle through
 /// `StdRng::seed_from_u64`).
 fn shuffled_indices(n: usize, seed: u64) -> Vec<usize> {
@@ -1396,6 +1457,50 @@ mod tests {
         assert!(fb.correct);
         assert_eq!(fb.rating, Rating::Easy);
         assert!(fb.correct_answer.is_none());
+        assert!(fb.user_answer.is_none(), "a self-grade has no answer text");
+    }
+
+    #[test]
+    fn feedback_renders_the_user_answer() {
+        // true_false: the picked boolean renders as its text.
+        let mut e = engine();
+        e.next().expect("next").expect("some exercise");
+        let fb = e.submit(&UserAnswer::Bool(false), false).expect("submit");
+        assert_eq!(fb.user_answer.as_deref(), Some("false"));
+        assert_eq!(fb.correct_answer.as_deref(), Some("true"));
+
+        // multiple_choice: the display position resolves back to the picked
+        // option's text (the shuffle must not leak the index).
+        let course = crate::loader::load_file(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../courses/math.toml"),
+        )
+        .expect("math");
+        let mut e = Engine::new(vec![course], None)
+            .expect("engine")
+            .with_seed(42);
+        let nu = e.next().expect("next").expect("some exercise");
+        let display = nu.display_options.expect("choice kinds shuffle");
+        let options = match &nu.exercise.kind {
+            ExerciseKind::MultipleChoice { options, .. } => options,
+            other => panic!("expected multiple_choice, got {other:?}"),
+        };
+        let fb = e.submit(&UserAnswer::Choice(0), false).expect("submit");
+        assert_eq!(
+            fb.user_answer.as_deref(),
+            Some(options[display[0]].as_str())
+        );
+
+        // fill_blank: the typed entries render joined, like the key.
+        let course = crate::loader::load_file(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml"),
+        )
+        .expect("english");
+        let mut e = Engine::new(vec![course], None).expect("engine");
+        e.study("english", "en-004").expect("study");
+        let fb = e
+            .submit(&UserAnswer::Texts(vec!["typed".into()]), false)
+            .expect("submit");
+        assert_eq!(fb.user_answer.as_deref(), Some("typed"));
     }
 
     #[test]

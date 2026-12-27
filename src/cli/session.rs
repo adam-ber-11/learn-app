@@ -336,6 +336,13 @@ fn render_feedback(fb: &Feedback<'_>, out: &mut dyn Write) -> io::Result<()> {
     if let Some(explanation) = fb.explanation {
         writeln!(out, "  {explanation}")?;
     }
+    // The user's own answer first, then the key — the wrong-answer
+    // pairing the GUI's feedback card renders too.
+    if let Some(answer) = &fb.user_answer
+        && (!fb.correct || fb.correct_answer.as_deref() != Some(answer.as_str()))
+    {
+        writeln!(out, "  your answer: {answer}")?;
+    }
     if !fb.correct
         && let Some(answer) = &fb.correct_answer
     {
