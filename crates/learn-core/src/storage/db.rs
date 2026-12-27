@@ -137,6 +137,7 @@ const MIGRATIONS: &[Migration] = &[
     m4_fsrs,
     m5_lessons,
     m6_indexes,
+    m7_exclusions,
 ];
 
 /// Run every migration whose step index is ahead of the current
@@ -286,6 +287,24 @@ fn m6_indexes(conn: &Connection) -> rusqlite::Result<()> {
            ON srs_state(course_id);
          CREATE INDEX IF NOT EXISTS idx_attempts_ts
            ON attempts(ts);",
+    )
+}
+
+/// v7 — excluded exercises: the `exercise_exclusion` table listing the
+/// exercises the user dropped from the feed (the exercise page's Exclude
+/// button — an exercise that looks wrong or broken). An exercise is
+/// *excluded* while a row exists for its key; the row is independent of
+/// `srs_state`, so an exclusion survives a never-introduced exercise and
+/// `learn reset` (like lesson reads). Pure addition: no data changes.
+fn m7_exclusions(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS exercise_exclusion (
+           exercise_key TEXT PRIMARY KEY,
+           course_id    TEXT NOT NULL,
+           FOREIGN KEY (course_id) REFERENCES course_meta(id)
+         );
+         CREATE INDEX IF NOT EXISTS idx_exclusion_course
+           ON exercise_exclusion(course_id);",
     )
 }
 

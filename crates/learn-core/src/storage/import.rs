@@ -1,5 +1,6 @@
 //! Import side of the JSON snapshot (M6c): read a snapshot back and merge
-//! its `srs_state` and `lesson_state` rows into the database.
+//! its `srs_state`, `lesson_state` and `exercise_exclusion` rows into the
+//! database.
 //!
 //! Semantics (DECISIONS: **merge / upsert**): snapshot rows overwrite the
 //! matching exercises/lessons; rows absent from the snapshot, and the whole
@@ -14,8 +15,8 @@ use rusqlite::Connection;
 use crate::model::course::CourseMeta;
 use crate::storage::export::Snapshot;
 use crate::storage::repo::{
-    CourseMetaRepository as _, LessonRepository as _, SqliteCourseMeta, SqliteLessons, SqliteSrs,
-    SrsRepository as _,
+    CourseMetaRepository as _, ExclusionRepository as _, LessonRepository as _, SqliteCourseMeta,
+    SqliteExclusions, SqliteLessons, SqliteSrs, SrsRepository as _,
 };
 
 use super::db::Result;
@@ -29,6 +30,8 @@ pub struct ImportReport {
     pub srs: usize,
     /// `lesson_state` (read) rows upserted.
     pub lessons: usize,
+    /// `exercise_exclusion` rows upserted.
+    pub excluded: usize,
 }
 
 /// Parse a snapshot JSON file written by [`write_json`](super::export::write_json).
@@ -74,10 +77,23 @@ pub fn import_snapshot(conn: &Connection, snapshot: &Snapshot) -> Result<ImportR
         lesson_rows += 1;
     }
 
+    // Exclusions merge like everything else (upsert): a key absent from
+    // the snapshot stays excluded locally. Keys without a `course:` split
+    // are skipped — the row needs its course id for the foreign key.
+    let exclusions = SqliteExclusions::new(conn);
+    let mut excluded = 0;
+    for key in &snapshot.excluded {
+        if let Some((course_id, _)) = key.split_once(':') {
+            exclusions.insert(key, course_id)?;
+            excluded += 1;
+        }
+    }
+
     Ok(ImportReport {
         courses,
         srs: rows,
         lessons: lesson_rows,
+        excluded,
     })
 }
 
@@ -254,5 +270,49 @@ mod tests {
         let report = import_snapshot(&conn2, &old).unwrap();
         assert_eq!(report.lessons, 0);
         assert!(SqliteLessons::new(&conn2).all().unwrap().is_empty());
+    }
+
+    /// Snapshot import carries `exercise_exclusion` rows: excluded
+    /// exercises merge in, and a snapshot without them (the pre-exclusion
+    /// shape) imports cleanly.
+    #[test]
+    fn import_writes_exclusion_rows() {
+        let conn = open_in_memory().unwrap();
+        let json = r#"{
+          "exported_at": "2026-12-19T00:00:00Z",
+          "courses": [{
+            "id": "demo", "title": "Demo", "version": 1, "tags": [],
+            "content_hashes": {"e1": "aaa"}
+          }],
+          "srs": [],
+          "excluded": ["demo:e1"],
+          "stats": []
+        }"#;
+        let snapshot: Snapshot = serde_json::from_str(json).unwrap();
+        let report = import_snapshot(&conn, &snapshot).unwrap();
+        assert_eq!(report.excluded, 1);
+        assert!(SqliteExclusions::new(&conn).contains("demo:e1").unwrap());
+
+        // Re-import is idempotent (merge semantics: one row).
+        import_snapshot(&conn, &snapshot).unwrap();
+        assert_eq!(SqliteExclusions::new(&conn).all_keys().unwrap().len(), 1);
+
+        // A pre-exclusion snapshot (no `excluded` key) still imports.
+        let old: Snapshot = serde_json::from_str(
+            r#"{
+              "exported_at": "2026-12-19T00:00:00Z",
+              "courses": [{
+                "id": "old", "title": "Old", "version": 1, "tags": [],
+                "content_hashes": {"e1": "aaa"}
+              }],
+              "srs": [],
+              "stats": []
+            }"#,
+        )
+        .unwrap();
+        let conn2 = open_in_memory().unwrap();
+        let report = import_snapshot(&conn2, &old).unwrap();
+        assert_eq!(report.excluded, 0);
+        assert!(SqliteExclusions::new(&conn2).all_keys().unwrap().is_empty());
     }
 }

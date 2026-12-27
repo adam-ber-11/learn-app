@@ -27,7 +27,7 @@ decided). Open/deferred items are tracked in `ROADMAP.md` § Backlog.
 | Bundled fonts | **IBM Plex Sans** (+ SemiBold for headings) and **JetBrains Mono**, embedded with `include_bytes!`; **Phosphor** (`egui_phosphor`) registered as the icon-glyph fallback. |
 | Text rendering | Prompts/explanations are Markdown; code fences and `$…$` LaTeX stored verbatim, rendered by the UI layer when it exists. |
 | DB pragmas | Every open sets `foreign_keys = ON`, `journal_mode = WAL` and a 5 s `busy_timeout` — the GUI holds two connections on one file (settings + the session engine) and a CLI run can overlap either. Migrations run per-step in their own transaction (a half-applied step rolls back whole); a database from a *newer* schema (`user_version` ahead of every known step) is refused with a clear error instead of silently misread. |
-| Orphan rows | `srs_state` / `lesson_state` rows whose exercise, lesson or course vanished from the course files are pruned by **one** helper (`storage::prune_orphans`) — at `Engine::new` construction, by `learn reset` and by the GUI's Settings reset. Orphan rows never block due reviews, the practice feed or snapshot stats; `attempts`/`sessions` are append-only and never pruned. |
+| Orphan rows | `srs_state` / `lesson_state` / `exercise_exclusion` rows whose exercise, lesson or course vanished from the course files are pruned by **one** helper (`storage::prune_orphans`) — at `Engine::new` construction, by `learn reset` and by the GUI's Settings reset. Orphan rows never block due reviews, the practice feed or snapshot stats; `attempts`/`sessions` are append-only and never pruned. |
 | Local-day bucketing | Analytics (activity grid, streaks, due forecast) take an explicit `FixedOffset` and bucket by the *local* calendar day; the GUI passes the machine's current offset. A user's "today" is their day, not UTC's — attempt timestamps stay stored UTC. |
 | Snapshot import | **Merge / upsert**: snapshot `srs_state` rows overwrite matching exercises; attempts, sessions and other rows stay; `course_meta` upserted first so the FK holds on a fresh database. |
 | Snapshot exchange | GUI export/import use file dialogs (`rfd` — native path pickers, the browser's download link / file input on wasm); the last used path seeds the dialog's start directory and file name. There is no on-screen path entry — the Settings "Snapshot file" text field is gone. |
@@ -114,6 +114,21 @@ field takes keyboard focus when an exercise appears (multi-line free text
 submits on Ctrl/Cmd+Enter; a `multiline = false` exercise's single-line
 field submits on plain Enter). Wrong / near-miss / partial always get the
 full feedback screen. Engine untouched — the GUI phase machine drives it.
+
+### Excluded exercises (2026-12-27)
+
+The exercise card carries an **Exclude** button next to the hint button:
+it drops the exercise from every feed — due reviews, new introductions
+and the adaptive weak-spot pool — and skips straight to the next one
+(the primary use: an exercise that looks wrong or broken). The
+`exercise_exclusion` table (schema v7) holds the rows; the Courses tab
+renders the exercise as **excluded** (its own badge colour) with an
+**include** button that brings it back. An excluded exercise stays
+reachable through the browser's Review button; a content-hash change
+(the staleness reset) re-includes it automatically — the "it looks
+broken" verdict belongs to the old content. Exclusions survive
+`learn reset` and snapshot imports (like lesson reads — a user fact, not
+a schedule) and prune with the rest when the exercise itself disappears.
 
 ### Compact layout (2026-12-26)
 

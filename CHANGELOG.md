@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Exclude button on the exercise card** — next to the hint button: drops
+  the exercise from every feed (due reviews, new introductions, the
+  adaptive weak-spot pool) and skips to the next one — the primary use is
+  an exercise that looks wrong or broken. The Courses tab renders the
+  exercise as **excluded** (a new status badge, with its own colour — every
+  status tag now has a distinct one) with an **include** button that brings
+  it back; the exercise stays reachable via Review, a content-hash change
+  re-includes it, and exclusions survive `learn reset` and snapshot imports.
 - **Free-text exercises pick single- or multi-line answers** — course
   authors can set `multiline = false` on a `free_text` exercise: the app
   renders a single-line answer field and Enter submits it, instead of the

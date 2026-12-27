@@ -51,9 +51,9 @@ use crate::model::progress::{
 use crate::storage::db;
 use crate::storage::orphan::prune_orphans;
 use crate::storage::repo::{
-    AttemptRepository, CourseMetaRepository, LessonRepository, PrefsRepository, SessionRepository,
-    SqliteAttempts, SqliteCourseMeta, SqliteLessons, SqlitePrefs, SqliteSessions, SqliteSrs,
-    SrsRepository, is_stale,
+    AttemptRepository, CourseMetaRepository, ExclusionRepository, LessonRepository,
+    PrefsRepository, SessionRepository, SqliteAttempts, SqliteCourseMeta, SqliteExclusions,
+    SqliteLessons, SqlitePrefs, SqliteSessions, SqliteSrs, SrsRepository, is_stale,
 };
 
 use super::scheduler::{self, SchedulerConfig, Selection};
@@ -531,6 +531,46 @@ impl Engine {
         Ok(SqliteLessons::new(&self.conn).all()?)
     }
 
+    // ------------------------------------------------------- exclusions
+
+    /// Whether `exercise_key` is excluded from the feed (the exercise
+    /// page's Exclude button — an exercise that looks wrong or broken).
+    pub fn is_excluded(&self, exercise_key: &str) -> bool {
+        SqliteExclusions::new(&self.conn)
+            .contains(exercise_key)
+            .unwrap_or(false)
+    }
+
+    /// Every excluded exercise key, ordered by key.
+    pub fn excluded_keys(&self) -> anyhow::Result<Vec<String>> {
+        Ok(SqliteExclusions::new(&self.conn).all_keys()?)
+    }
+
+    /// The excluded keys as a lookup set (the selection's filter).
+    fn excluded_key_set(&self) -> anyhow::Result<HashSet<String>> {
+        Ok(self.excluded_keys()?.into_iter().collect())
+    }
+
+    /// Mark one exercise excluded (`true`) or included again (`false`) —
+    /// the write side of the Exclude/Include toggle. The selection reads
+    /// the row per call, so the change takes effect on the very next
+    /// [`Engine::next`].
+    pub fn set_excluded(
+        &self,
+        course_id: &str,
+        exercise_id: &str,
+        excluded: bool,
+    ) -> anyhow::Result<()> {
+        let key = exercise_key(course_id, exercise_id);
+        let repo = SqliteExclusions::new(&self.conn);
+        if excluded {
+            repo.insert(&key, course_id)?;
+        } else {
+            repo.delete(&key)?;
+        }
+        Ok(())
+    }
+
     /// The read lesson **ids** of one course (the gating half of the
     /// prerequisite rule — [`scheduler::next_introducible`]); keys are
     /// stripped back to the lesson id.
@@ -576,8 +616,9 @@ impl Engine {
         }
         // Staleness was reset once at construction (`Engine::new`); the
         // per-call re-hash it used to do made a session O(n²).
+        let excluded = self.excluded_key_set()?;
         if self.practice.is_some() {
-            return self.next_practice();
+            return self.next_practice(&excluded);
         }
 
         let count = self.courses.len();
@@ -589,6 +630,7 @@ impl Engine {
                 &self.courses[idx],
                 &states,
                 &read_lessons,
+                &excluded,
                 self.now,
                 self.new_served,
                 &self.config,
@@ -616,7 +658,7 @@ impl Engine {
     ///    per-call noise — a failed exercise is fed more often, but never
     ///    monopolises the session. A failed attempt re-queues the
     ///    exercise (`Engine::submit` drops it from the seen set) until it
-    ///    is answered right.
+    ///    is answered right. Excluded exercises are out of the pool.
     /// 3. **New introductions** — only with `include_new`; the prerequisite
     ///    gate and the `daily_new` cap still apply.
     /// 4. **Filler** (Attempts / Infinite goals) — the same ranking
@@ -629,7 +671,7 @@ impl Engine {
     /// [`Attempts`](PracticeGoal::Attempts)(N) ends after N graded
     /// attempts; [`Infinite`](PracticeGoal::Infinite) never ends on its
     /// own.
-    fn next_practice(&mut self) -> anyhow::Result<Option<NextUp>> {
+    fn next_practice(&mut self, excluded: &HashSet<String>) -> anyhow::Result<Option<NextUp>> {
         // Goal check: an `Attempts(n)` goal ends the session once n
         // attempts are graded (`ClearWeak` ends when the pool empties).
         if let Some(PracticeConfig {
@@ -651,6 +693,7 @@ impl Engine {
                 &self.courses[idx],
                 &states,
                 &read_lessons,
+                excluded,
                 self.now,
                 self.new_served,
                 &self.config,
@@ -667,12 +710,15 @@ impl Engine {
         // resolved one whose retrievability decayed below the threshold
         // again, ranked weakest-first with noise and a failure pull
         // (M8): a failed exercise is fed more often, but never
-        // monopolises the session.
+        // monopolises the session. Excluded exercises never enter the
+        // pool (neither here nor in the stage-4 filler below, which
+        // re-ranks the same filtered set).
         let threshold = self.config.desired_retention;
         let mut states = Vec::new();
         for course in &self.courses {
             states.extend(SqliteSrs::new(&self.conn).for_course(&course.meta.id)?);
         }
+        states.retain(|s| !excluded.contains(&s.exercise_key));
         let wrongs = SqliteAttempts::new(&self.conn).wrong_counts()?;
         let order = scheduler::adaptive_order(
             &states,
@@ -722,6 +768,7 @@ impl Engine {
                     &self.courses[idx],
                     &states,
                     &read_lessons,
+                    excluded,
                     self.now,
                     self.new_served,
                     &cfg,
@@ -957,8 +1004,13 @@ impl Engine {
     /// with fresh ones — attempt history stays, the schedule resets. Runs
     /// once at construction; courses are in-memory from then on, so the
     /// result cannot change mid-session.
+    ///
+    /// A stale row's *exclusion* is dropped with it: the exercise's
+    /// content changed, so the "it looks broken" verdict no longer holds —
+    /// a fixed exercise re-enters the feed on its own.
     fn refresh_staleness(&self) -> anyhow::Result<()> {
         let srs = SqliteSrs::new(&self.conn);
+        let exclusions = SqliteExclusions::new(&self.conn);
         for course in &self.courses {
             for state in srs.for_course(&course.meta.id)? {
                 let ex_id = state
@@ -973,6 +1025,7 @@ impl Engine {
                 if is_stale(&state.content_hash, &hash) {
                     let fresh = SrsState::new(state.exercise_key.clone(), &course.meta.id, &hash);
                     srs.upsert(&fresh)?;
+                    exclusions.delete(&state.exercise_key)?;
                 }
             }
         }
@@ -1546,5 +1599,93 @@ mod tests {
         // The attempt's own timestamp sits between begin and end.
         let attempt = e.attempts().expect("attempts").pop().expect("attempt");
         assert!(attempt.ts >= started && attempt.ts <= ended);
+    }
+
+    #[test]
+    fn exclusion_skips_and_reinclusion_restores() {
+        let mut e = engine();
+        let nu = e.next().expect("next").expect("some exercise");
+        assert_eq!(nu.exercise.id, "e1");
+        e.set_excluded("mini", "e1", true).expect("set_excluded");
+        assert!(e.is_excluded("mini:e1"));
+        assert_eq!(e.excluded_keys().expect("keys"), vec!["mini:e1"]);
+
+        // e2 waits for e1's mastery, so the feed has nothing else left.
+        assert!(
+            e.next().expect("next").is_none(),
+            "the excluded exercise leaves the queue"
+        );
+
+        // Including it again brings it back — still unintroduced.
+        e.set_excluded("mini", "e1", false).expect("set_excluded");
+        assert!(!e.is_excluded("mini:e1"));
+        let nu = e.next().expect("next").expect("some exercise");
+        assert_eq!(nu.exercise.id, "e1");
+        assert!(nu.is_new);
+    }
+
+    #[test]
+    fn exclusion_skips_due_reviews_and_the_practice_feed() {
+        // Plain session: an excluded exercise is never served as a review.
+        let mut e = engine();
+        e.next().expect("next").expect("some exercise");
+        e.submit(&UserAnswer::Bool(true), false).expect("submit");
+        e.set_excluded("mini", "e1", true).expect("set_excluded");
+        let st = e.state("mini:e1").expect("state").expect("row");
+        e.set_now(st.due); // the review comes due…
+        assert!(
+            e.next().expect("next").is_none(),
+            "…but the exclusion outranks it"
+        );
+
+        // Practice feed: the weak-spot pool skips excluded exercises too.
+        let mut e2 = engine();
+        e2.next().expect("next").expect("some exercise");
+        e2.submit(&UserAnswer::Bool(true), false).expect("submit");
+        e2.set_excluded("mini", "e1", true).expect("set_excluded");
+        let st = e2.state("mini:e1").expect("state").expect("row");
+        e2.set_now(st.due);
+        e2.start_practice(PracticeGoal::Infinite, true);
+        assert!(
+            e2.next().expect("next").is_none(),
+            "excluded exercises never enter the adaptive feed"
+        );
+    }
+
+    /// Editing an exercise's content (the staleness reset) re-includes
+    /// it: the "it looks broken" verdict belongs to the old content.
+    #[test]
+    fn content_change_reincludes_an_excluded_exercise() {
+        let dir = std::env::temp_dir().join(format!("learn_excl_{}", uuid::Uuid::new_v4()));
+        crate::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("excl.db");
+        {
+            let mut e = Engine::new(vec![mini()], Some(&db)).expect("engine");
+            // Serve first so the exercise has an `srs_state` row (the
+            // staleness pass works off those).
+            e.next().expect("next").expect("some exercise");
+            e.set_excluded("mini", "e1", true).expect("set_excluded");
+        }
+        // The same course with e1's prompt edited — a new content hash.
+        let edited = load_str(
+            &PathBuf::from("mini.toml"),
+            &MINI.replace("prompt = \"q1\"", "prompt = \"q1 (fixed)\""),
+        )
+        .expect("edited course");
+        let e2 = Engine::new(vec![edited], Some(&db)).expect("engine");
+        assert!(
+            !e2.is_excluded("mini:e1"),
+            "the content change re-includes the exercise"
+        );
+        drop(e2); // Windows cannot delete files SQLite still holds open.
+        // An untouched exercise keeps its exclusion.
+        let e3 = Engine::new(vec![mini()], Some(&db)).expect("engine");
+        // (rebuild the exclusion on the original content, then re-open
+        // with the *same* content — the exclusion survives.)
+        e3.set_excluded("mini", "e1", true).expect("set_excluded");
+        let e4 = Engine::new(vec![mini()], Some(&db)).expect("engine");
+        assert!(e4.is_excluded("mini:e1"), "unchanged content keeps it");
+        drop((e3, e4));
+        crate::fs::remove_dir_all(&dir).unwrap();
     }
 }

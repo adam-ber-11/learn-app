@@ -71,6 +71,29 @@ pub trait SrsRepository {
     fn delete_all(&self) -> Result<usize>;
 }
 
+/// Reads / writes the excluded-exercise rows (`exercise_exclusion`) — the
+/// exercises the user dropped from the feed (the exercise page's Exclude
+/// button: an exercise that looks wrong or broken). Excluded = a row
+/// exists for the exercise key; the selection (`scheduler::select`, the
+/// adaptive feed) skips them.
+pub trait ExclusionRepository {
+    /// Whether `exercise_key` is excluded.
+    fn contains(&self, key: &str) -> Result<bool>;
+
+    /// Mark `exercise_key` excluded (idempotent).
+    fn insert(&self, key: &str, course_id: &str) -> Result<()>;
+
+    /// Drop one exclusion; returns whether a row was removed.
+    fn delete(&self, key: &str) -> Result<bool>;
+
+    /// Every excluded exercise key, ordered by key.
+    fn all_keys(&self) -> Result<Vec<String>>;
+
+    /// Delete every exclusion of one course; returns the row count. Used
+    /// when a course file is removed.
+    fn delete_for_course(&self, course_id: &str) -> Result<usize>;
+}
+
 /// Append-only log of graded answers (`attempts`).
 pub trait AttemptRepository {
     /// Append one attempt.
@@ -453,6 +476,64 @@ impl SrsRepository for SqliteSrs<'_> {
 
     fn delete_all(&self) -> Result<usize> {
         let n = self.conn.execute("DELETE FROM srs_state", [])?;
+        Ok(n)
+    }
+}
+
+/// [`ExclusionRepository`] over a SQLite connection.
+pub struct SqliteExclusions<'a> {
+    conn: &'a Connection,
+}
+
+impl<'a> SqliteExclusions<'a> {
+    /// Wrap an existing connection.
+    pub fn new(conn: &'a Connection) -> Self {
+        Self { conn }
+    }
+}
+
+impl ExclusionRepository for SqliteExclusions<'_> {
+    fn contains(&self, key: &str) -> Result<bool> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM exercise_exclusion WHERE exercise_key = ?1",
+            params![key],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
+    }
+
+    fn insert(&self, key: &str, course_id: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO exercise_exclusion (exercise_key, course_id) VALUES (?1, ?2)
+             ON CONFLICT(exercise_key) DO UPDATE SET course_id = excluded.course_id",
+            params![key, course_id],
+        )?;
+        Ok(())
+    }
+
+    fn delete(&self, key: &str) -> Result<bool> {
+        let n = self.conn.execute(
+            "DELETE FROM exercise_exclusion WHERE exercise_key = ?1",
+            params![key],
+        )?;
+        Ok(n > 0)
+    }
+
+    fn all_keys(&self) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT exercise_key FROM exercise_exclusion ORDER BY exercise_key")?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    fn delete_for_course(&self, course_id: &str) -> Result<usize> {
+        let n = self.conn.execute(
+            "DELETE FROM exercise_exclusion WHERE course_id = ?1",
+            params![course_id],
+        )?;
         Ok(n)
     }
 }

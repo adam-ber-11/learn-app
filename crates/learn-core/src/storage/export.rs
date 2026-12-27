@@ -19,8 +19,9 @@ use crate::model::course::Course;
 use crate::model::progress::{Attempt, LessonState, Session, SrsState};
 use crate::storage::db::Result;
 use crate::storage::repo::{
-    AttemptRepository as _, LessonRepository as _, SessionRepository as _, SqliteAttempts,
-    SqliteLessons, SqliteSessions, SqliteSrs, SrsRepository as _,
+    AttemptRepository as _, ExclusionRepository as _, LessonRepository as _,
+    SessionRepository as _, SqliteAttempts, SqliteExclusions, SqliteLessons, SqliteSessions,
+    SqliteSrs, SrsRepository as _,
 };
 
 /// The "due this week" horizon (days) behind [`CourseStats::due_next_7d`].
@@ -83,6 +84,10 @@ pub struct Snapshot {
     /// before lessons existed.
     #[serde(default)]
     pub lessons: Vec<LessonState>,
+    /// Every excluded exercise key (`"<course_id>:<exercise_id>"`); empty
+    /// for snapshots written before exclusions existed.
+    #[serde(default)]
+    pub excluded: Vec<String>,
     pub stats: Vec<CourseStats>,
 }
 
@@ -102,14 +107,18 @@ fn belongs(course_id: &str, exercise_key: &str) -> bool {
 /// - `srs`: every `srs_state` row.
 /// - `attempts`: every `attempts` row.
 /// - `lessons`: every `lesson_state` row (read lessons).
+/// - `excluded`: every excluded exercise key — excluded exercises never
+///   count toward the due counts (they are out of the feed).
 /// - `now`: anchors `due_count` (due ≤ now) and `exported_at`.
 /// - `mastery_streak`: introduced exercises with
 ///   `consecutive_correct >= mastery_streak` count as mastered.
+#[allow(clippy::too_many_arguments)]
 pub fn build_snapshot(
     courses: &[Course],
     srs: &[SrsState],
     attempts: &[Attempt],
     lessons: &[LessonState],
+    excluded: &[String],
     now: DateTime<Utc>,
     mastery_streak: u32,
 ) -> Snapshot {
@@ -166,9 +175,15 @@ pub fn build_snapshot(
                 .iter()
                 .filter(|s| s.consecutive_correct >= mastery_streak)
                 .count();
-            let due_count = introduced_states.iter().filter(|s| s.due <= now).count();
+            // Excluded exercises are out of the feed — their due dates
+            // never count toward the course's due counts.
+            let feed_states: Vec<&&SrsState> = introduced_states
+                .iter()
+                .filter(|s| !excluded.contains(&s.exercise_key))
+                .collect();
+            let due_count = feed_states.iter().filter(|s| s.due <= now).count();
             let week_horizon = now + chrono::Duration::days(DUE_WEEK_DAYS);
-            let due_next_7d = introduced_states
+            let due_next_7d = feed_states
                 .iter()
                 .filter(|s| s.due > now && s.due <= week_horizon)
                 .count();
@@ -232,6 +247,7 @@ pub fn build_snapshot(
         courses: snapshot_courses,
         srs: srs.to_vec(),
         lessons: lessons.to_vec(),
+        excluded: excluded.to_vec(),
         stats,
     }
 }
@@ -273,12 +289,14 @@ pub fn gather(conn: &Connection, courses: &[Course], now: DateTime<Utc>) -> Resu
     let attempts = SqliteAttempts::new(conn).all()?;
     let sessions = SqliteSessions::new(conn).all()?;
     let lessons = SqliteLessons::new(conn).all()?;
+    let excluded = SqliteExclusions::new(conn).all_keys()?;
     let config = stored_config(conn);
     let snapshot = build_snapshot(
         courses,
         &srs,
         &attempts,
         &lessons,
+        &excluded,
         now,
         config.mastery_streak,
     );

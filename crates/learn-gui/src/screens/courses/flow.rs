@@ -15,9 +15,9 @@ use learn_core::merge;
 use learn_core::model::course::Course;
 use learn_core::model::progress::{exercise_key, lesson_key};
 use learn_core::storage::{
-    AttemptRepository as _, CourseMetaRepository as _, LessonRepository as _,
-    SessionRepository as _, SqliteAttempts, SqliteCourseMeta, SqliteLessons, SqliteSessions,
-    SqliteSrs, SrsRepository as _,
+    AttemptRepository as _, CourseMetaRepository as _, ExclusionRepository as _,
+    LessonRepository as _, SessionRepository as _, SqliteAttempts, SqliteCourseMeta,
+    SqliteExclusions, SqliteLessons, SqliteSessions, SqliteSrs, SrsRepository as _,
 };
 
 use super::dialogs::{MergeDialog, RemoveDialog, RenameDialog};
@@ -424,10 +424,12 @@ impl LearnApp {
         }
 
         if d.remove_records {
-            // srs/lessons before course_meta — their FKs point at course_meta.
+            // srs/lessons/exclusions before course_meta — their FKs point
+            // at course_meta.
             self.with_conn(|conn| {
                 SqliteSrs::new(conn).delete_for_course(&d.course_id)?;
                 SqliteLessons::new(conn).delete_for_course(&d.course_id)?;
+                SqliteExclusions::new(conn).delete_for_course(&d.course_id)?;
                 SqliteAttempts::new(conn).delete_for_course(&d.course_id)?;
                 SqliteCourseMeta::new(conn).delete(&d.course_id)?;
                 SqliteSessions::new(conn).strip_course(&d.course_id)?;

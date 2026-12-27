@@ -5,7 +5,8 @@
 //! - [`db`] — connection open + `PRAGMA user_version` migrations.
 //! - [`repo`] — repository traits (`SrsRepository`, `AttemptRepository`,
 //!   `SessionRepository`, `CourseMetaRepository`, `LessonRepository`,
-//!   `PrefsRepository`) and their SQLite implementations.
+//!   `ExclusionRepository`, `PrefsRepository`) and their SQLite
+//!   implementations.
 //! - [`export`] — JSON snapshot writer (M5).
 //! - [`import`] — snapshot reader + merge import (M6c).
 //! - [`backup`] — database copies + the full-backup zip bundle.
@@ -30,9 +31,9 @@ pub use export::{
 pub use import::{ImportReport, import_snapshot, read_json};
 pub use orphan::{Pruned, prune_orphans};
 pub use repo::{
-    AttemptRepository, CourseMetaRepository, LessonRepository, PrefsRepository, SessionRepository,
-    SqliteAttempts, SqliteCourseMeta, SqliteLessons, SqlitePrefs, SqliteSessions, SqliteSrs,
-    SrsRepository, is_stale,
+    AttemptRepository, CourseMetaRepository, ExclusionRepository, LessonRepository,
+    PrefsRepository, SessionRepository, SqliteAttempts, SqliteCourseMeta, SqliteExclusions,
+    SqliteLessons, SqlitePrefs, SqliteSessions, SqliteSrs, SrsRepository, is_stale,
 };
 
 #[cfg(test)]

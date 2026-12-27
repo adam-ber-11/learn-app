@@ -120,7 +120,7 @@ fn snapshot_counts_introduced_mastered_and_due() {
         attempt("c2", "e9", true), // different course
     ];
 
-    let snap = build_snapshot(&courses, &states, &attempts, &[], at(NOW), 2);
+    let snap = build_snapshot(&courses, &states, &attempts, &[], &[], at(NOW), 2);
 
     assert_eq!(snap.stats.len(), 1, "one stats row per loaded course");
     let s = &snap.stats[0];
@@ -148,7 +148,7 @@ fn zero_attempts_and_no_introduction_give_none() {
     // States exist but nothing introduced; no attempts at all.
     let states = vec![srs("c1", "e1", 2.5, 0, false, at("2026-06-01T00:00:00Z"))];
 
-    let snap = build_snapshot(&courses, &states, &[], &[], at(NOW), 2);
+    let snap = build_snapshot(&courses, &states, &[], &[], &[], at(NOW), 2);
     let s = &snap.stats[0];
     assert_eq!(s.introduced, 0);
     assert_eq!(s.mastered, 0);
@@ -161,7 +161,7 @@ fn zero_attempts_and_no_introduction_give_none() {
 #[test]
 fn snapshot_courses_carry_metadata_and_content_hashes() {
     let courses = vec![course("c1", &["e1", "e2"])];
-    let snap = build_snapshot(&courses, &[], &[], &[], at(NOW), 2);
+    let snap = build_snapshot(&courses, &[], &[], &[], &[], at(NOW), 2);
 
     assert_eq!(snap.exported_at, at(NOW));
     let sc = &snap.courses[0];
@@ -182,7 +182,7 @@ fn snapshot_json_round_trips() {
     let courses = vec![course("c1", &["e1", "e2"])];
     let states = vec![srs("c1", "e1", 2.5, 2, true, at("2026-06-14T00:00:00Z"))];
     let attempts = vec![attempt("c1", "e1", true)];
-    let snap = build_snapshot(&courses, &states, &attempts, &[], at(NOW), 2);
+    let snap = build_snapshot(&courses, &states, &attempts, &[], &[], at(NOW), 2);
 
     let json = serde_json::to_string_pretty(&snap).unwrap();
     let back: Snapshot = serde_json::from_str(&json).unwrap();
@@ -205,7 +205,7 @@ fn snapshot_json_round_trips() {
 fn write_json_creates_parent_dirs() {
     let root = std::env::temp_dir().join(format!("report_tests_{}", uuid::Uuid::new_v4()));
     let path = root.join("nested/dir/snapshot.json");
-    let snap = build_snapshot(&[course("c1", &["e1"])], &[], &[], &[], at(NOW), 2);
+    let snap = build_snapshot(&[course("c1", &["e1"])], &[], &[], &[], &[], at(NOW), 2);
 
     write_json(&snap, &path).unwrap();
     assert!(path.is_file());
@@ -269,7 +269,7 @@ fn stats_table_renders_bars_and_horizon_columns() {
 #[test]
 fn stats_are_built_per_loaded_course_only() {
     let courses = vec![course("c1", &["e1"])];
-    let snap = build_snapshot(&courses, &[], &[], &[], at(NOW), 2);
+    let snap = build_snapshot(&courses, &[], &[], &[], &[], at(NOW), 2);
     let ids: Vec<&str> = snap.stats.iter().map(|s| s.course_id.as_str()).collect();
     assert_eq!(ids, vec!["c1"]);
 }
@@ -294,7 +294,7 @@ fn snapshot_counts_lessons_and_carry_lesson_hashes() {
         },
     ];
 
-    let snap = build_snapshot(&courses, &[], &[], &lessons, at(NOW), 2);
+    let snap = build_snapshot(&courses, &[], &[], &lessons, &[], at(NOW), 2);
     let s = &snap.stats[0];
     assert_eq!(s.lesson_count, 2);
     assert_eq!(s.lessons_read, 1, "the read row of this course's lesson");

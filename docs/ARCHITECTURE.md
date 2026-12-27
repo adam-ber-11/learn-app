@@ -161,11 +161,17 @@ CREATE TABLE prefs (                          -- GUI settings (migration 3)
   key   TEXT PRIMARY KEY,       -- "theme", "daily_new", "mastery_streak", "desired_retention"
   value TEXT NOT NULL
 );
+CREATE TABLE exercise_exclusion (             -- feed exclusions (migration 7)
+  exercise_key TEXT PRIMARY KEY,      -- "<course_id>:<exercise_id>"
+  course_id    TEXT NOT NULL,
+  FOREIGN KEY (course_id) REFERENCES course_meta(id)
+);
 CREATE INDEX idx_attempts_exercise ON attempts(exercise_key, ts);
 CREATE INDEX idx_attempts_session ON attempts(session_id);
 CREATE INDEX idx_lesson_state_course ON lesson_state(course_id);
 CREATE INDEX idx_srs_state_course ON srs_state(course_id);   -- v6
 CREATE INDEX idx_attempts_ts ON attempts(ts);                -- v6
+CREATE INDEX idx_exclusion_course ON exercise_exclusion(course_id); -- v7
 ```
 
 Connection pragmas (every open): `foreign_keys = ON`, `journal_mode = WAL`
@@ -178,11 +184,13 @@ refused with a clear error instead of being misread.
 
 `learn reset` deletes `srs_state` rows (schedule restarts) but never
 `attempts`/`sessions`/`lesson_state` (lesson reads survive — reading is a
-user fact, not a schedule); it also prunes `srs_state` rows whose exercise
-and `lesson_state` rows whose lesson no longer exists in the course files —
-the same `storage::prune_orphans` helper `Engine::new` runs at construction
-(orphan rows would otherwise block the due reviews behind them). The GUI's
-Settings reset shares the helper.
+user fact, not a schedule; neither do `exercise_exclusion` rows — see
+DECISIONS "Excluded exercises"); it also prunes
+`srs_state` rows whose exercise and `lesson_state` rows whose lesson no
+longer exists in the course files — the same `storage::prune_orphans`
+helper `Engine::new` runs at construction (orphan rows would otherwise
+block the due reviews behind them). The GUI's Settings reset shares the
+helper.
 `learn sessions delete` detaches the session's attempts (`session_id` ⇒
 NULL) unless `--purge` removes them too.
 
@@ -209,6 +217,12 @@ backup API), a full bundle (zip — database + course files +
 - Introduction: exercise is *new-eligible* when all prerequisites have
   `consecutive_correct ≥ mastery_streak` (2 by default); otherwise it stays
   in the pool.
+- **Exclusions**: an `exercise_exclusion` row (the exercise card's Exclude
+  button — DECISIONS "Excluded exercises") skips both queue stages of
+  `scheduler::select` (due reviews *and* new introductions) and the
+  adaptive feed's weak-spot pool; the exercise stays reachable through the
+  browser's Review button, and a content-hash change (the staleness reset)
+  re-includes it automatically.
 - Session = up to `daily_new` (default 10) new items + due reviews, overdue
   first. All parameters live in `engine::scheduler::SchedulerConfig`.
 - **Adaptive practice feed** (M8): practice sessions (`Engine::start_practice`;

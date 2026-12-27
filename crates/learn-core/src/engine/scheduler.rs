@@ -153,14 +153,20 @@ pub fn due_reviews(states: &[SrsState], now: DateTime<Utc>) -> Vec<String> {
 /// A prerequisite may reference a **lesson** id instead of an exercise
 /// (FORMAT.md §3): lesson prereqs are satisfied once the lesson is *read*,
 /// i.e. its id appears in `read_lessons` (the per-course read set).
+/// Exercises in `excluded` (the user dropped them from the feed) are
+/// never introduced.
 pub fn next_introducible<'a>(
     course: &'a Course,
     states: &HashMap<&str, &SrsState>,
     read_lessons: &HashSet<String>,
+    excluded: &HashSet<String>,
     cfg: &SchedulerConfig,
 ) -> Option<&'a Exercise> {
     course.exercises.iter().find(|ex| {
         let key = exercise_key(&course.meta.id, &ex.id);
+        if excluded.contains(&key) {
+            return false;
+        }
         let seen = states.get(key.as_str()).is_some_and(|s| s.introduced);
         if seen {
             return false;
@@ -193,11 +199,15 @@ fn prereq_met(
 /// introductions while `new_served < cfg.daily_new`.
 ///
 /// `read_lessons` holds the course's read lesson ids (the gating half of
-/// the prerequisite rule — see [`next_introducible`]).
+/// the prerequisite rule — see [`next_introducible`]). Exercises in
+/// `excluded` (the user dropped them from the feed) are skipped in both
+/// stages — a due review that is excluded falls through to the next due
+/// one, an excluded exercise is never introduced.
 pub fn select<'a>(
     course: &'a Course,
     states: &[SrsState],
     read_lessons: &HashSet<String>,
+    excluded: &HashSet<String>,
     now: DateTime<Utc>,
     new_served: u32,
     cfg: &SchedulerConfig,
@@ -208,16 +218,20 @@ pub fn select<'a>(
         .map(|s| (s.exercise_key.as_str(), s))
         .collect();
 
-    if let Some(key) = due_reviews(states, now).first() {
-        // key = "course:exercise"; find the exercise inside this course.
-        let ex_id = key.split_once(':').map(|(_, e)| e).unwrap_or(key);
-        if let Some(ex) = course.exercise(ex_id) {
-            return Selection::Review(ex);
-        }
+    // key = "course:exercise"; find the exercise inside this course.
+    if let Some(ex) = due_reviews(states, now)
+        .into_iter()
+        .find(|key| !excluded.contains(key))
+        .and_then(|key| {
+            let ex_id = key.split_once(':').map(|(_, e)| e).unwrap_or(key.as_str());
+            course.exercise(ex_id)
+        })
+    {
+        return Selection::Review(ex);
     }
 
     if new_served < cfg.daily_new
-        && let Some(ex) = next_introducible(course, &by_key, read_lessons, cfg)
+        && let Some(ex) = next_introducible(course, &by_key, read_lessons, excluded, cfg)
     {
         return Selection::New(ex);
     }
@@ -488,10 +502,11 @@ mod tests {
         let course = math_course();
         let cfg = SchedulerConfig::default();
         let no_lessons = HashSet::new();
+        let no_excluded = HashSet::new();
 
         // No states: math-001 (no prereqs) is first in file order.
         let empty: HashMap<&str, &SrsState> = HashMap::new();
-        let ex = next_introducible(&course, &empty, &no_lessons, &cfg).unwrap();
+        let ex = next_introducible(&course, &empty, &no_lessons, &no_excluded, &cfg).unwrap();
         assert_eq!(ex.id, "math-001");
 
         // Master math-001 (streak 2) ⇒ math-002 (prereq math-001) unlocks.
@@ -501,7 +516,7 @@ mod tests {
         mastered.consecutive_correct = 2;
         let states: HashMap<&str, &SrsState> =
             HashMap::from([(mastered.exercise_key.as_str(), &mastered)]);
-        let ex = next_introducible(&course, &states, &no_lessons, &cfg).unwrap();
+        let ex = next_introducible(&course, &states, &no_lessons, &no_excluded, &cfg).unwrap();
         assert_eq!(ex.id, "math-002");
 
         // Partial streak (1) does not unlock: math-001 stays unmastered and
@@ -513,7 +528,14 @@ mod tests {
         partial.consecutive_correct = 1;
         let states: HashMap<&str, &SrsState> =
             HashMap::from([(partial.exercise_key.as_str(), &partial)]);
-        let ex = next_introducible(&course, &states, &no_lessons, &cfg).unwrap();
+        let ex = next_introducible(&course, &states, &no_lessons, &no_excluded, &cfg).unwrap();
+        assert_eq!(ex.id, "math-003");
+
+        // An excluded exercise is never introduced: with math-001 out, the
+        // first eligible item is math-003 (math-002 waits for its prereq).
+        let excluded = HashSet::from([exercise_key("math", "math-001")]);
+        let empty: HashMap<&str, &SrsState> = HashMap::new();
+        let ex = next_introducible(&course, &empty, &no_lessons, &excluded, &cfg).unwrap();
         assert_eq!(ex.id, "math-003");
     }
 
@@ -542,14 +564,15 @@ mod tests {
             owned.iter().map(|s| (s.exercise_key.as_str(), s)).collect();
 
         let no_lessons = HashSet::new();
+        let no_excluded = HashSet::new();
         assert!(
-            next_introducible(&course, &states, &no_lessons, &cfg).is_none(),
+            next_introducible(&course, &states, &no_lessons, &no_excluded, &cfg).is_none(),
             "the unread lesson keeps math-005 gated"
         );
 
         // The same states with the lesson read ⇒ math-005 unlocks.
         let read = HashSet::from(["math-lesson-2".to_string()]);
-        let ex = next_introducible(&course, &states, &read, &cfg).unwrap();
+        let ex = next_introducible(&course, &states, &read, &no_excluded, &cfg).unwrap();
         assert_eq!(ex.id, "math-005");
     }
 
@@ -558,17 +581,26 @@ mod tests {
         let course = math_course();
         let cfg = SchedulerConfig::default();
         let no_lessons = HashSet::new();
+        let no_excluded = HashSet::new();
         let now = at("2026-06-15T00:00:00Z");
 
         // No states ⇒ first new exercise.
         assert_eq!(
-            select(&course, &[], &no_lessons, now, 0, &cfg),
+            select(&course, &[], &no_lessons, &no_excluded, now, 0, &cfg),
             Selection::New(course.exercise("math-001").unwrap())
         );
 
         // Daily-new cap reached with nothing due ⇒ Done.
         assert_eq!(
-            select(&course, &[], &no_lessons, now, cfg.daily_new, &cfg),
+            select(
+                &course,
+                &[],
+                &no_lessons,
+                &no_excluded,
+                now,
+                cfg.daily_new,
+                &cfg
+            ),
             Selection::Done
         );
 
@@ -579,8 +611,59 @@ mod tests {
         s.consecutive_correct = 2;
         s.due = now - chrono::Duration::days(1);
         assert_eq!(
-            select(&course, &[s], &no_lessons, now, 0, &cfg),
+            select(&course, &[s], &no_lessons, &no_excluded, now, 0, &cfg),
             Selection::Review(course.exercise("math-001").unwrap())
+        );
+    }
+
+    /// Excluded exercises are out of the feed: a due review that is
+    /// excluded falls through to the next due one, and an excluded
+    /// exercise is never introduced.
+    #[test]
+    fn select_skips_exercises() {
+        let course = math_course();
+        let cfg = SchedulerConfig::default();
+        let no_lessons = HashSet::new();
+        let now = at("2026-06-15T00:00:00Z");
+
+        let mut due1 = state();
+        due1.exercise_key = exercise_key("math", "math-001");
+        due1.introduced = true;
+        due1.due = now - chrono::Duration::days(2);
+        let mut due2 = state();
+        due2.exercise_key = exercise_key("math", "math-003");
+        due2.introduced = true;
+        due2.due = now - chrono::Duration::days(1);
+        let states = vec![due1, due2];
+
+        // Nothing excluded ⇒ the most overdue review wins.
+        let excluded = HashSet::new();
+        assert_eq!(
+            select(&course, &states, &no_lessons, &excluded, now, 0, &cfg),
+            Selection::Review(course.exercise("math-001").unwrap())
+        );
+
+        // The most overdue one excluded ⇒ the next due review wins.
+        let excluded = HashSet::from([exercise_key("math", "math-001")]);
+        assert_eq!(
+            select(&course, &states, &no_lessons, &excluded, now, 0, &cfg),
+            Selection::Review(course.exercise("math-003").unwrap())
+        );
+
+        // Every review excluded and every introduction candidate excluded
+        // too ⇒ Done: math-001/math-003 are the due reviews (out), and
+        // math-002 waits for its prereq while math-004/math-006 (the
+        // remaining eligible ones) are excluded — math-005's lesson
+        // prereq is unread, so it stays gated.
+        let excluded = HashSet::from([
+            exercise_key("math", "math-001"),
+            exercise_key("math", "math-003"),
+            exercise_key("math", "math-004"),
+            exercise_key("math", "math-006"),
+        ]);
+        assert_eq!(
+            select(&course, &states, &no_lessons, &excluded, now, 0, &cfg),
+            Selection::Done
         );
     }
 

@@ -31,7 +31,9 @@ use learn_core::engine::session::{
 use learn_core::hash::{content_hash, lesson_content_hash};
 use learn_core::model::course::Course;
 use learn_core::model::progress::{exercise_key, lesson_key};
-use learn_core::storage::{Gathered, PrefsRepository as _, SqlitePrefs, gather};
+use learn_core::storage::{
+    ExclusionRepository as _, Gathered, PrefsRepository as _, SqliteExclusions, SqlitePrefs, gather,
+};
 
 use super::charts;
 use super::dialogs;
@@ -103,6 +105,9 @@ pub(crate) enum ScreenAction {
     ExerciseCourse(String),
     /// Serve one exercise directly (`course_id`, `exercise_id`).
     ReviewExercise(String, String),
+    /// Include an excluded exercise in the feed again (`course_id`,
+    /// `exercise_id`).
+    IncludeExercise(String, String),
     /// Open a lesson in the Read tab (`course_id`, `lesson_id`).
     ReadLesson(String, String),
 }
@@ -1054,6 +1059,45 @@ impl LearnApp {
     pub(crate) fn open_lesson(&mut self, open: Option<(String, String)>) {
         self.read_open = open;
         self.read_auto_marked = false;
+    }
+
+    // ------------------------------------------------------- exclusions
+
+    /// The write side of the Exclude/Include toggle (DECISIONS "Excluded
+    /// exercises"): the exercise page's button (session screen) and the
+    /// Courses table's include button both funnel through here, so the
+    /// two paths can never disagree on the `exercise_exclusion` row.
+    /// `excluded = true` drops the exercise from every feed (due reviews,
+    /// new introductions, the adaptive weak-spot feed); `false` brings it
+    /// back. The gathered snapshot is invalidated so the Courses screen's
+    /// status badge picks the change up.
+    pub(crate) fn set_excluded(&mut self, course_id: &str, exercise_id: &str, excluded: bool) {
+        let key = exercise_key(course_id, exercise_id);
+        let outcome = self.with_conn(move |conn| {
+            let repo = SqliteExclusions::new(conn);
+            if excluded {
+                repo.insert(&key, course_id)?;
+            } else {
+                repo.delete(&key)?;
+            }
+            Ok(())
+        });
+        match outcome {
+            Ok(()) => {
+                self.invalidate_gathered();
+                self.set_message(
+                    true,
+                    if excluded {
+                        format!(
+                            "Excluded “{exercise_id}” from the feed — it looks wrong or broken."
+                        )
+                    } else {
+                        format!("Included “{exercise_id}” in the feed again.")
+                    },
+                );
+            }
+            Err(e) => self.error = Some(format!("exclusion: {e:#}")),
+        }
     }
 
     // ------------------------------------------------------------- styling

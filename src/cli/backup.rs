@@ -70,8 +70,13 @@ pub fn run_import(paths: &Config, path: &Path) -> Result<()> {
             let conn = open(&paths.db)?;
             let snapshot = read_json(path)?;
             let report = import_snapshot(&conn, &snapshot)?;
+            let excluded = if report.excluded > 0 {
+                format!(", {} exclusion(s)", report.excluded)
+            } else {
+                String::new()
+            };
             println!(
-                "merged `{}` — {} course(s), {} schedule row(s), {} lesson read(s).",
+                "merged `{}` — {} course(s), {} schedule row(s), {} lesson read(s){excluded}.",
                 path.display(),
                 report.courses,
                 report.srs,

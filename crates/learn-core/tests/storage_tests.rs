@@ -9,9 +9,9 @@ use learn_core::model::course::CourseMeta;
 use learn_core::model::progress::{Attempt, LessonState, Rating, Session, SrsState};
 use learn_core::storage::db::{self, StorageError};
 use learn_core::storage::repo::{
-    AttemptRepository, CourseMetaRepository, LessonRepository, PrefsRepository, SessionRepository,
-    SqliteAttempts, SqliteCourseMeta, SqliteLessons, SqlitePrefs, SqliteSessions, SqliteSrs,
-    SrsRepository, is_stale,
+    AttemptRepository, CourseMetaRepository, ExclusionRepository, LessonRepository,
+    PrefsRepository, SessionRepository, SqliteAttempts, SqliteCourseMeta, SqliteExclusions,
+    SqliteLessons, SqlitePrefs, SqliteSessions, SqliteSrs, SrsRepository, is_stale,
 };
 
 // ---------------------------------------------------------------------------
@@ -545,6 +545,9 @@ fn remove_course_clears_every_record_of_it() {
     SqliteLessons::new(&conn)
         .upsert(&sample_lesson("demo:l1", "demo"))
         .unwrap();
+    SqliteExclusions::new(&conn)
+        .insert("demo:d1", "demo")
+        .unwrap();
     let attempts = SqliteAttempts::new(&conn);
     let mut s1 = sample_session("s1", ts(19, 9));
     s1.course_ids = vec!["demo".into()];
@@ -558,12 +561,16 @@ fn remove_course_clears_every_record_of_it() {
 
     SqliteSrs::new(&conn).delete_for_course("demo").unwrap();
     SqliteLessons::new(&conn).delete_for_course("demo").unwrap();
+    SqliteExclusions::new(&conn)
+        .delete_for_course("demo")
+        .unwrap();
     attempts.delete_for_course("demo").unwrap();
     SqliteCourseMeta::new(&conn).delete("demo").unwrap();
     assert_eq!(SqliteSessions::new(&conn).strip_course("demo").unwrap(), 1);
 
     assert!(SqliteSrs::new(&conn).all().unwrap().is_empty());
     assert!(SqliteLessons::new(&conn).all().unwrap().is_empty());
+    assert!(SqliteExclusions::new(&conn).all_keys().unwrap().is_empty());
     assert!(attempts.all().unwrap().is_empty());
     assert!(SqliteCourseMeta::new(&conn).get("demo").unwrap().is_none());
     assert!(SqliteSessions::new(&conn).all().unwrap().is_empty());
@@ -645,6 +652,51 @@ fn lesson_for_course_and_delete_all_scope_correctly() {
 }
 
 // ---------------------------------------------------------------------------
+// exercise_exclusion (migration 7) — the feed's Exclude/Include toggle
+// ---------------------------------------------------------------------------
+
+#[test]
+fn exclusion_round_trips_and_is_idempotent() {
+    let conn = db_with_course();
+    let repo = SqliteExclusions::new(&conn);
+
+    assert!(!repo.contains("demo:d1").unwrap());
+    repo.insert("demo:d1", "demo").unwrap();
+    // Re-excluding is a no-op, not a duplicate row.
+    repo.insert("demo:d1", "demo").unwrap();
+    assert!(repo.contains("demo:d1").unwrap());
+    assert_eq!(repo.all_keys().unwrap(), vec!["demo:d1".to_string()]);
+
+    assert!(repo.delete("demo:d1").unwrap());
+    assert!(!repo.delete("demo:d1").unwrap(), "second delete is a no-op");
+    assert!(!repo.contains("demo:d1").unwrap());
+    assert!(repo.all_keys().unwrap().is_empty());
+}
+
+#[test]
+fn exclusion_delete_for_course_is_scoped() {
+    let conn = db_with_course();
+    let repo = SqliteExclusions::new(&conn);
+    repo.insert("demo:d1", "demo").unwrap();
+    repo.insert("demo:d2", "demo").unwrap();
+    SqliteCourseMeta::new(&conn)
+        .upsert(
+            &CourseMeta {
+                id: "other".into(),
+                title: "Other".into(),
+                version: 1,
+                tags: vec![],
+            },
+            "hash",
+        )
+        .unwrap();
+    repo.insert("other:o1", "other").unwrap();
+
+    assert_eq!(repo.delete_for_course("demo").unwrap(), 2);
+    assert_eq!(repo.all_keys().unwrap(), vec!["other:o1".to_string()]);
+}
+
+// ---------------------------------------------------------------------------
 // prefs (migration 3)
 // ---------------------------------------------------------------------------
 
@@ -700,7 +752,7 @@ fn open_is_idempotent_on_the_same_file() {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 6, "migration 6 (indexes) is the latest");
+        assert_eq!(version, 7, "migration 7 (exclusions) is the latest");
         let state = SqliteSrs::new(&conn).get("demo:demo-001").unwrap();
         assert!(state.is_some());
     }

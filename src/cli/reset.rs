@@ -15,7 +15,10 @@ use anyhow::{Result, bail};
 
 use learn_core::config::Config;
 use learn_core::loader;
-use learn_core::storage::{LessonRepository as _, SqliteLessons, SqliteSrs, SrsRepository as _};
+use learn_core::storage::{
+    ExclusionRepository as _, LessonRepository as _, SqliteExclusions, SqliteLessons, SqliteSrs,
+    SrsRepository as _,
+};
 
 /// `learn reset [--course ID | --all] [--yes]`.
 pub fn run(paths: &Config, course: Option<&str>, all: bool, yes: bool) -> Result<()> {
@@ -92,6 +95,23 @@ pub fn run(paths: &Config, course: Option<&str>, all: bool, yes: bool) -> Result
             .and_then(|c| c.lesson(lesson_id))
             .is_some();
         if !exists && lessons.delete(&state.lesson_key)? {
+            pruned += 1;
+        }
+    }
+    // Exclusions prune like the rest — but only *orphans*: a reset keeps
+    // the exclusions themselves (like lesson reads, a user fact, not a
+    // schedule).
+    let exclusions = SqliteExclusions::new(&conn);
+    for key in exclusions.all_keys()? {
+        let Some((course_id, ex_id)) = key.split_once(':') else {
+            continue;
+        };
+        let exists = courses
+            .iter()
+            .find(|c| c.meta.id == course_id)
+            .and_then(|c| c.exercise(ex_id))
+            .is_some();
+        if !exists && exclusions.delete(&key)? {
             pruned += 1;
         }
     }

@@ -17,6 +17,7 @@ use learn_core::grading::UserAnswer;
 use learn_core::loader;
 use learn_core::model::course::{Course, ExerciseKind};
 use learn_core::model::progress::Rating;
+use learn_core::storage::{ExclusionRepository as _, SqliteExclusions};
 
 use crate::app::{CycleFeedback, ExerciseUi, LearnApp, Phase, PracticeTarget, Screen};
 use crate::screens::courses::{MergeDialog, RemoveDialog, RenameDialog};
@@ -1009,6 +1010,87 @@ fn renders_the_courses_tables_when_the_list_is_scrolled() {
     });
     harness.step();
     snapshot(&mut harness, "courses-scrolled-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// The Exclude toggle (DECISIONS "Excluded exercises"), both ends:
+/// the exercise page's button drops the exercise from the feed and
+/// serves the next one; the Courses table renders the exercise as
+/// **excluded** with an **include** button that brings it back.
+#[test]
+fn renders_the_exercise_exclusion_toggle_and_the_include_button() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("exclude");
+
+    // Pre-seed one exclusion (`math:math-001`): `Engine::new` syncs the
+    // `course_meta` rows the exclusion's FK needs, then the row goes in
+    // through a second connection (the GUI's write path, effectively).
+    {
+        let _engine = Engine::new(courses.clone(), Some(&db)).expect("engine syncs course_meta");
+        let conn = rusqlite::Connection::open(&db).expect("reopen seed db");
+        SqliteExclusions::new(&conn)
+            .insert("math:math-001", "math")
+            .expect("exclude math-001");
+    }
+
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    // ---- Courses tab: the excluded row carries the badge + include button.
+    harness.state_mut().screen = Screen::Courses;
+    harness.state_mut().expanded_courses = vec!["math".to_string()];
+    harness.step();
+    assert!(
+        harness.query_all_by_label_contains("excluded").count() >= 1,
+        "the excluded exercise renders the badge"
+    );
+    snapshot(&mut harness, "courses-excluded-light");
+    let include = harness
+        .query_all_by_label_contains("include")
+        .next()
+        .expect("an include button");
+    include.click();
+    // The click is processed *after* the table rendered (the action runs
+    // at the end of the screen's pass) — one more frame shows the result.
+    harness.step();
+    harness.step();
+    assert_eq!(
+        harness.query_all_by_label_contains("excluded").count(),
+        0,
+        "include brings the row back into the feed"
+    );
+
+    // ---- Exercise page: Exclude skips the exercise and serves the next.
+    harness.state_mut().screen = Screen::Exercise;
+    harness.state_mut().session_seed = Some(3);
+    harness.state_mut().review_exercise("math", "math-003");
+    harness.step();
+    let exclude = harness
+        .query_all_by_label_contains("Exclude")
+        .next()
+        .expect("an Exclude button beside the hint button");
+    exclude.click();
+    harness.step();
+    match &harness.state().phase {
+        Phase::Exercising(ex) => assert_ne!(
+            ex.next.exercise.id, "math-003",
+            "the excluded exercise is skipped, the next one served"
+        ),
+        other => panic!("expected an exercise after excluding, got {other:?}"),
+    }
+    // The exclusion is recorded (the Courses table would show it again).
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    assert!(
+        harness.query_all_by_label_contains("excluded").count() >= 1,
+        "the excluded exercise shows up in the Courses table"
+    );
 
     learn_core::fs::remove_file(&db).ok();
 }

@@ -6,9 +6,9 @@ Implementation state and planned direction. Status legend:
 Last updated: 2026-12-27 (v0.2.2 — the phone-layout follow-up fixes: the
 settings rows, course dialogs, exercise table, lesson rows and the
 nav-toggle cleanup; the `cargo fmt --check` gate in the definition of
-done. Unreleased since: the web entry dialog). Release-by-release detail:
-[`CHANGELOG.md`](CHANGELOG.md); the archived milestone record:
-[`docs/HISTORY.md`](docs/HISTORY.md).
+done. Unreleased since: the web entry dialog, the exercise exclusion
+toggle. Release-by-release detail: [`CHANGELOG.md`](CHANGELOG.md); the
+archived milestone record: [`docs/HISTORY.md`](docs/HISTORY.md).
 
 ---
 

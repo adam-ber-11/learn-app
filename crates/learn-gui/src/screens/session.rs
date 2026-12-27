@@ -1042,6 +1042,16 @@ impl LearnApp {
         let body_room = (ui.available_height() - BODY_RESERVE).max(96.0);
         let flashcard = matches!(ex.next.exercise.kind, ExerciseKind::Flashcard { .. });
         let mut mouse_pick = false;
+        // The Exclude/Include toggle's click, acted on after the card
+        // (the closure below borrows `self` + `ex`; the phase switch
+        // needs both back).
+        let mut exclude_clicked = false;
+        // An exercise reached through the Courses tab's Review while
+        // excluded shows "Include" instead — the toggle flips it back.
+        let excluded = self
+            .engine
+            .as_ref()
+            .is_some_and(|e| e.is_excluded(&ex.next.exercise_key));
         egui::ScrollArea::vertical()
             .auto_shrink([false, true])
             .max_height(body_room)
@@ -1066,20 +1076,44 @@ impl LearnApp {
                     );
 
                     // Hints: each click reveals the next one; a used hint downgrades
-                    // the rating (engine-side, ARCHITECTURE §4).
+                    // the rating (engine-side, ARCHITECTURE §4). The Exclude
+                    // toggle sits beside the hint button (same row).
                     let hints = &ex.next.exercise.hints;
-                    if ex.hints_used < hints.len() {
-                        ui.add_space(8.0);
-                        let label = format!(
-                            "{}  Hint ({}/{})",
-                            egui_phosphor::regular::LIGHTNING,
-                            ex.hints_used + 1,
-                            hints.len()
-                        );
-                        if ui.small_button(label).clicked() || want.hint {
-                            ex.hints_used += 1;
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ex.hints_used < hints.len() {
+                            let label = format!(
+                                "{}  Hint ({}/{})",
+                                egui_phosphor::regular::LIGHTNING,
+                                ex.hints_used + 1,
+                                hints.len()
+                            );
+                            if ui.small_button(label).clicked() || want.hint {
+                                ex.hints_used += 1;
+                            }
                         }
-                    }
+                        let (icon, label, hover) = if excluded {
+                            (
+                                egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE,
+                                "Include",
+                                "Include this exercise in the feed again",
+                            )
+                        } else {
+                            (
+                                egui_phosphor::regular::FUNNEL_X,
+                                "Exclude",
+                                "Drop this exercise from future sessions — \
+                                 it looks wrong or broken",
+                            )
+                        };
+                        if ui
+                            .small_button(format!("{icon}  {label}"))
+                            .on_hover_text(hover)
+                            .clicked()
+                        {
+                            exclude_clicked = true;
+                        }
+                    });
                     for hint in &hints[..ex.hints_used] {
                         ui.add_space(6.0);
                         self.markdown(ui, hint);
@@ -1119,6 +1153,32 @@ impl LearnApp {
                     }
                 });
             });
+
+        // ---- the Exclude/Include toggle (acted on here: the body card's
+        // closure borrowed `self` + `ex`).
+        if exclude_clicked {
+            self.set_excluded(&ex.next.course_id, &ex.next.exercise.id, !excluded);
+            if excluded {
+                // Re-included an exercise served through the Courses
+                // tab's Review — keep it on stage.
+                return Phase::Exercising(Box::new(ex));
+            }
+            // Excluded: skip straight to the next exercise — the point
+            // of the button is an exercise that looks broken, not one
+            // to answer.
+            return match self.next_exercise() {
+                Ok(phase) => phase,
+                Err(e) => {
+                    self.error = Some(format!("{e:#}"));
+                    self.stamp_session_end();
+                    Phase::Done {
+                        attempts: self.attempts,
+                        correct: self.correct,
+                    }
+                }
+            };
+        }
+
         ui.add_space(8.0);
 
         // ---- submit row (flashcards submit through their grade buttons).

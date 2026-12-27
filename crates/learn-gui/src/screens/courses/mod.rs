@@ -44,6 +44,10 @@ pub enum ExStatus {
     /// Never served, gated behind a lesson that is still unread
     /// (a lesson prerequisite — FORMAT.md §3.3).
     Locked,
+    /// Dropped from the feed by the user (the exercise page's Exclude
+    /// button — an exercise that looks wrong or broken); the row's
+    /// **include** button brings it back.
+    Excluded,
 }
 
 impl ExStatus {
@@ -55,8 +59,11 @@ impl ExStatus {
             ExStatus::Mastered => "mastered",
             ExStatus::Stale => "stale",
             // The phosphor lock glyph sets the chip apart from "new" at a
-            // glance (the two share the muted colour).
+            // glance; the badge's colour carries the status (the table's
+            // colour match mixes locked/excluded toward distinct hues).
             ExStatus::Locked => "\u{E2FA} locked",
+            // The funnel-x glyph marks "filtered out of the feed".
+            ExStatus::Excluded => "\u{E26C} excluded",
         }
     }
 }
@@ -68,6 +75,9 @@ pub struct ExRow {
     /// The unread lesson gating [`ExRow::status`] =
     /// [`ExStatus::Locked`] — the prerequisite that blocks introduction.
     pub locked_by: Option<String>,
+    /// The user dropped this exercise from the feed (the `exercise_exclusion`
+    /// row exists) — the row's action column offers **include**.
+    pub excluded: bool,
     /// Due date (`%Y-%m-%d`) once introduced.
     pub due: Option<String>,
     /// Current interval in days, once introduced.
@@ -116,6 +126,15 @@ impl LearnApp {
         let states_by_key: HashMap<&str, &SrsState> = srs_all
             .iter()
             .map(|s| (s.exercise_key.as_str(), s))
+            .collect();
+        // The exercises the user excluded from the feed (the snapshot's
+        // `exercise_exclusion` rows) — their status badge and the row's
+        // include button derive from this.
+        let excluded: std::collections::HashSet<&str> = gathered
+            .snapshot
+            .excluded
+            .iter()
+            .map(|k| k.as_str())
             .collect();
 
         let mut courses = Vec::with_capacity(self.courses.len());
@@ -193,7 +212,12 @@ impl LearnApp {
                         None
                     };
 
-                    let status = if state.is_some_and(|s| is_stale(&s.content_hash, &hash)) {
+                    let status = if excluded.contains(key.as_str()) {
+                        // Excluded outranks every schedule status — the
+                        // actionable fact is "the user dropped it", and
+                        // the row's include button is how it comes back.
+                        ExStatus::Excluded
+                    } else if state.is_some_and(|s| is_stale(&s.content_hash, &hash)) {
                         ExStatus::Stale
                     } else if let Some(s) = introduced {
                         if s.due <= now {
@@ -220,6 +244,7 @@ impl LearnApp {
                         exercise_id: ex.id.clone(),
                         status,
                         locked_by,
+                        excluded: excluded.contains(key.as_str()),
                         due: introduced.map(|s| s.due.format("%Y-%m-%d").to_string()),
                         interval: introduced.map(|s| s.interval_days),
                         recent,
@@ -508,6 +533,7 @@ impl LearnApp {
         match action {
             ScreenAction::ExerciseCourse(id) => self.exercise_course(&id),
             ScreenAction::ReviewExercise(course, ex) => self.review_exercise(&course, &ex),
+            ScreenAction::IncludeExercise(course, ex) => self.set_excluded(&course, &ex, false),
             ScreenAction::ReadLesson(course, lesson) => {
                 self.open_lesson(Some((course, lesson)));
                 self.screen = Screen::Read;
@@ -626,15 +652,17 @@ const ROW_H: f32 = 48.0;
 
 /// The exercise table's natural width, in points: the seven columns at
 /// their comfortable widths (row-edge spacer, exercise id, status badge,
-/// due date, interval, attempt strip, review button) plus the grid
-/// spacing — measured ~611pt with the fixture tables. The grid **squeezes**
-/// its columns into whatever width it is given (down to `min_col_width`),
-/// which on a narrow window overlaps the right-aligned review button onto
-/// the Recent strip; handing the grid this width as a floor instead makes
-/// the enclosing scroll area scroll **sideways** (`.hscroll(true)`) — the
-/// floor has to reach the grid itself, since the scroll area's own
-/// `min_scrolled_width` never propagates into it.
-const NATURAL_TABLE_WIDTH: f32 = 620.0;
+/// due date, interval, attempt strip, review button — plus the excluded
+/// rows' *include* button, which widens the action column) plus the grid
+/// spacing — measured ~611pt without the include button, ~700pt with.
+/// The grid **squeezes** its columns into whatever width it is given
+/// (down to `min_col_width`), which on a narrow window overlaps the
+/// right-aligned review button onto the Recent strip; handing the grid
+/// this width as a floor instead makes the enclosing scroll area scroll
+/// **sideways** (`.hscroll(true)`) — the floor has to reach the grid
+/// itself, since the scroll area's own `min_scrolled_width` never
+/// propagates into it.
+const NATURAL_TABLE_WIDTH: f32 = 700.0;
 
 /// The per-exercise progress table of one expanded course.
 fn exercise_table(
@@ -678,13 +706,24 @@ fn exercise_table(
                         for row in &info.rows {
                             widgets::table_row_start(ui); // row-start inset (see widgets::table_row_start)
                             ui.label(&row.exercise_id);
+                            // Every status carries its own colour — the
+                            // two "deliberately off" muted states mix
+                            // toward distinct hues (locked → the link
+                            // hue, excluded → the wrong hue, "broken"),
+                            // so no two chips ever share a colour even
+                            // in themes whose hyperlink *is* the accent.
                             let color = match row.status {
                                 ExStatus::NotStarted => p.weak_text,
                                 ExStatus::Learning => p.near,
                                 ExStatus::Due => p.accent,
                                 ExStatus::Mastered => p.correct,
                                 ExStatus::Stale => p.wrong,
-                                ExStatus::Locked => p.weak_text,
+                                ExStatus::Locked => {
+                                    crate::charts::mix(p.weak_text, p.hyperlink, 0.5)
+                                }
+                                ExStatus::Excluded => {
+                                    crate::charts::mix(p.weak_text, p.wrong, 0.45)
+                                }
                             };
                             let status = badge(ui, row.status.label(), color, p);
                             if let Some(lesson) = &row.locked_by {
@@ -722,6 +761,11 @@ fn exercise_table(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
                                         widgets::table_row_end(ui);
+                                        // Right-to-left: the review button
+                                        // stays rightmost (the primary
+                                        // action); excluded rows add the
+                                        // include button to its left — the
+                                        // feed's way back in.
                                         if ui
                                             .small_button(format!(
                                                 "{} review",
@@ -731,6 +775,22 @@ fn exercise_table(
                                             .clicked()
                                         {
                                             *action = ScreenAction::ReviewExercise(
+                                                info.id.clone(),
+                                                row.exercise_id.clone(),
+                                            );
+                                        }
+                                        if row.excluded
+                                            && ui
+                                                .small_button(format!(
+                                                    "{} include",
+                                                    egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE
+                                                ))
+                                                .on_hover_text(
+                                                    "Include this exercise in the feed again",
+                                                )
+                                                .clicked()
+                                        {
+                                            *action = ScreenAction::IncludeExercise(
                                                 info.id.clone(),
                                                 row.exercise_id.clone(),
                                             );

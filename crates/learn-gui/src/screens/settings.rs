@@ -651,11 +651,16 @@ impl LearnApp {
                     Ok(report) => {
                         self.snapshot_path = path.display().to_string();
                         self.invalidate_gathered(); // merged srs/course/lesson rows
+                        let excluded = if report.excluded > 0 {
+                            format!(", {} exclusion(s)", report.excluded)
+                        } else {
+                            String::new()
+                        };
                         self.set_message(
                             true,
                             format!(
                                 "Imported {} course(s), {} schedule row(s), \
-                                 {} lesson read(s) (merged).",
+                                 {} lesson read(s){excluded} (merged).",
                                 report.courses, report.srs, report.lessons
                             ),
                         );
