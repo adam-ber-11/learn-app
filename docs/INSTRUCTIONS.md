@@ -90,7 +90,8 @@ Per-kind notes — these decide whether the exercise grades *fairly*:
   placeholder names. All slots must match.
 - **free_text**: each accepted string is tried as a **regex first**, then as
   a normalized literal (whitespace collapsed, trimmed, lowercased unless
-  `case_sensitive = true`). Write 2–4 accepted variants per blank (short
+  `case_sensitive = true`) — but the literal fallback only applies when the
+  string is *not* a valid regex. Write 2–4 accepted variants per blank (short
   form, long form, common misspellings you want to forgive). Set
   `grading = { normalize = true, case_sensitive = false, trim = true }`
   explicitly when you want non-defaults (e.g. case matters for codes).
@@ -98,6 +99,22 @@ Per-kind notes — these decide whether the exercise grades *fairly*:
   a name): the app then renders a single-line field and Enter submits —
   the default multi-line field needs Ctrl/Cmd+Enter. Grading is the same
   either way.
+
+  **Warning — regex metacharacters in `answers`.** A candidate that *is* a
+  valid regex keeps its regex reading, so code-like answers need their
+  metacharacters escaped: `int a[n];` reads `[n]` as a character class (it
+  matches `int an;`, not the bracketed form), and `const double *const p;`
+  reads ` *` as a zero-or-more-spaces quantifier (its pattern contains no
+  `*` at all — the learner's star can never match). Workarounds:
+
+  - **Escape**: `"int a\\[n\\];"`, `"const double \\*const p;"` (TOML
+    needs `\\` for one backslash).
+  - **Anchor** when the answer must be exact: `"^int a\\[n\\];$"`.
+  - **Write forgiving patterns** for spacing variants:
+    `"const double\\s*\\*\\s*const\\s+p;"` accepts `*const`, `* const`
+    and `*const` alike.
+
+  Prose candidates without metacharacters are unaffected.
 - **order**: `items` are the pieces; `answer` is *one correct ordering* of
   exactly those pieces (a permutation — same multiset). Items must be
   distinct. The UI shuffles for display.
