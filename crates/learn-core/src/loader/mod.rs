@@ -109,8 +109,31 @@ pub fn load_str(path: &Path, text: &str) -> Result<Course, LoaderError> {
     })
 }
 
-/// Load every `*.toml` directly inside `dir` (non-recursive), sorted by
-/// filename for deterministic course order.
+/// Is `p` a course file for [`load_dir`]?
+///
+/// The contract is a regular, non-dotfile `*.toml` (extension matched
+/// case-insensitively — Windows/macOS filesystems are case-insensitive,
+/// so `COURSE.TOML` loads). Download artifacts carrying `.toml` as a
+/// non-final segment (`exam.toml.txt` — phone file managers and
+/// downloads hand those over) load too: the add flow copies them in and
+/// parses them fine, and without this rule the next `load_dir` would
+/// silently drop them — the web build's "courses disappear after a
+/// refresh, and re-adding them collides on the name" bug. Directories
+/// (a `notes.toml` *dir* would otherwise fail the whole load) and
+/// dotfiles (editor backups) stay out.
+fn is_course_file(p: &Path) -> bool {
+    crate::fs::is_file(p)
+        && !p
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+        && (p.extension().is_some_and(|x| x.eq_ignore_ascii_case("toml"))
+            || p
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().contains(".toml.")))
+}
+
+/// Load every course file ([`is_course_file`]) directly inside `dir`
+/// (non-recursive), sorted by filename for deterministic course order.
 ///
 /// A missing directory is not an error — it simply means "no courses yet"
 /// (the default courses dir does not exist until the user adds one; see
@@ -127,19 +150,7 @@ pub fn load_dir(dir: &Path) -> Result<Vec<Course>, LoaderError> {
     let mut paths: Vec<_> = entries
         .filter_map(|e| e.ok())
         .map(|e| e.path())
-        .filter(|p| {
-            // Regular `*.toml` files only: skip directories (a `notes.toml`
-            // *dir* would otherwise fail the whole load), match the
-            // extension case-insensitively (Windows/macOS filesystems are
-            // case-insensitive — `COURSE.TOML` should load), and skip
-            // dotfiles (editor backups like `.notes.toml.swp` siblings).
-            crate::fs::is_file(p)
-                && p.extension()
-                    .is_some_and(|x| x.eq_ignore_ascii_case("toml"))
-                && !p
-                    .file_name()
-                    .is_some_and(|n| n.to_string_lossy().starts_with('.'))
-        })
+        .filter(|p| is_course_file(p))
         .collect();
     paths.sort();
 
@@ -404,6 +415,29 @@ mod tests {
                 ("theory", 0)
             ]
         );
+    }
+
+    /// The web build's refresh bug: a course file the add flow copied in
+    /// under a double extension (`exam.toml.txt`) must survive the next
+    /// `load_dir`, while stray non-course files in the dir stay skipped.
+    #[test]
+    fn load_dir_accepts_double_extension_course_files() {
+        let dir =
+            std::env::temp_dir().join(format!("learn_loader_dbl_{}", uuid::Uuid::new_v4()));
+        crate::fs::create_dir_all(&dir).unwrap();
+        crate::fs::write(
+            dir.join("exam.toml.txt"),
+            "[course]\nid = \"dbl\"\ntitle = \"Double\"\n",
+        )
+        .unwrap();
+        crate::fs::write(dir.join("notes.md"), "not toml").unwrap();
+
+        let courses = load_dir(&dir).expect("the double-extension file loads");
+        assert_eq!(courses.len(), 1, "notes.md is not a course file");
+        assert_eq!(courses[0].meta.id, "dbl");
+        assert_eq!(courses[0].source, Some(dir.join("exam.toml.txt")));
+
+        crate::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
