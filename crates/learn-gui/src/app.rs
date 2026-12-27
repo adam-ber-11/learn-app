@@ -1195,17 +1195,32 @@ impl eframe::App for LearnApp {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    // The app icon is the top-left mark (replaces the old
-                    // graduation-cap glyph); falls back to nothing if the
-                    // embedded PNG fails to decode.
+                    // The top-left mark doubles as the home link: icon or
+                    // wordmark click navigates to the Exercise screen (the
+                    // app's landing page). The icon falls back to nothing if
+                    // the embedded PNG fails to decode.
+                    let mut go_home = false;
                     if let Some(tex) = self.header_icon(&ctx) {
-                        ui.add(
+                        let resp = ui.add(
                             egui::Image::from_texture(tex)
                                 .max_size(egui::Vec2::splat(26.0))
-                                .sense(egui::Sense::hover()),
+                                .sense(egui::Sense::click()),
                         );
+                        go_home |= resp.on_hover_text("Go to exercises").clicked();
                     }
-                    ui.label(RichText::new("learn").strong().color(p.text).size(19.0));
+                    let label = ui.label(RichText::new("learn").strong().color(p.text).size(19.0));
+                    go_home |= ui
+                        .interact(
+                            label.rect,
+                            ui.scope_id().with("logo-home"),
+                            egui::Sense::click(),
+                        )
+                        .on_hover_text("Go to exercises")
+                        .clicked();
+                    if go_home && self.screen != Screen::Exercise {
+                        self.screen = Screen::Exercise;
+                        self.dismiss_message();
+                    }
                     ui.add_space(2.0);
                     // The subtitle yields first when the window is too
                     // narrow — otherwise the right-aligned theme switcher

@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The header logo links home** — clicking the app icon or the "learn"
+  wordmark switches to the Exercise screen (the app's landing page) from
+  any tab; both carry a "Go to exercises" tooltip.
 - **The web deploy opens with an entry dialog** — before the wasm starts,
   the page shows what the app is, the pending wasm download size, a
   Continue button and a "don't show this on future visits" toggle; the
