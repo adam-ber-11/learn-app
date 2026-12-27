@@ -3,12 +3,12 @@
 Implementation state and planned direction. Status legend:
 ✅ done · 🚧 in progress · ⏳ planned · 💭 backlog (open questions).
 
-Last updated: 2026-12-27 (v0.3.0 — the feature release: the exercise
-exclusion toggle, single-/multi-line free-text answers, the free-text
-"Show answer" aid, drag-handle reordering in the order exercise, the
-folding reader header, the header logo link and the themed web entry
-dialog; plus the phone-layout and selftest fixes. Release-by-release
-detail: [`CHANGELOG.md`](CHANGELOG.md); the archived milestone record:
+Last updated: 2026-12-27 (v0.4.0 — the your-answer feedback card, the
+foldable page headers on the Exercise / Read / Courses screens, the
+drag handle leading the order exercise's rows, the vendored
+commonmark fork (list-marker centring, copy-button glyph) and the
+phone field-report fixes. Release-by-release detail:
+[`CHANGELOG.md`](CHANGELOG.md); the archived milestone record:
 [`docs/HISTORY.md`](docs/HISTORY.md).
 
 ---

@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] — 2026-12-27
 
 ### Added
 
@@ -30,6 +30,14 @@ All notable changes to this project are documented here. The format follows
   pitches of the pointer's displacement from the press point (rounded),
   instead of chasing the nearest handle — the two rows no longer swap
   back and forth (the flicker) while the pointer rests between them.
+- **The course-authoring brief warns about regex metacharacters in
+  `free_text` answers** — a new grading suite (authored C-course
+  exercises run through the loader and the public grader) pins the
+  regex-first rule: a valid-regex candidate never falls back to literal
+  comparison, so `int a[n];` reads `[n]` as a character class and
+  `const double *const p;` reads ` *` as a spaces quantifier.
+  `docs/INSTRUCTIONS.md` now documents the trap and the escape /
+  anchor / forgiving-pattern workarounds for code-like answers.
 
 ### Fixed
 
