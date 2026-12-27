@@ -345,6 +345,10 @@ pub struct LearnApp {
     /// (empty = all expanded). The Courses tab keeps its own
     /// `expanded_courses` for the opposite polarity.
     pub(crate) read_collapsed: Vec<String>,
+    /// The reader's header is folded to a one-line strip (title + Close)
+    /// so the lesson body gets the whole viewport — toggled by the
+    /// header's caret button, in-memory only.
+    pub(crate) read_header_folded: bool,
     /// Edge-trigger for the reader's auto-mark: set when the bottom has
     /// been reached once for the open lesson, cleared when the reader
     /// scrolls back off it — so "Mark as unread" at the bottom does not
@@ -459,6 +463,7 @@ impl LearnApp {
             read_open: None,
             read_auto_marked: false,
             read_collapsed: Vec::new(),
+            read_header_folded: false,
             rename_dialog: None,
             merge_dialog: None,
             remove_dialog: None,

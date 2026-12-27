@@ -1720,6 +1720,28 @@ fn renders_the_read_tab() {
     harness.step();
     snapshot(&mut harness, "read-lesson-open-light");
 
+    // The header's fold caret shrinks it to a one-line strip (title +
+    // Close) so the body gets the whole viewport; clicking it again
+    // restores the full header.
+    harness
+        .query_all_by_label_contains(egui_phosphor::regular::CARET_UP)
+        .next()
+        .expect("the fold caret")
+        .click();
+    harness.step();
+    assert!(
+        harness.state().read_header_folded,
+        "the caret folds the header"
+    );
+    snapshot(&mut harness, "read-header-folded-light");
+    harness
+        .query_all_by_label_contains(egui_phosphor::regular::CARET_DOWN)
+        .next()
+        .expect("the fold caret (folded)")
+        .click();
+    harness.step();
+    assert!(!harness.state().read_header_folded, "and unfolds again");
+
     // Marking it read flips the row badge and the reader's button.
     harness
         .state_mut()

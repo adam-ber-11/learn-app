@@ -11,9 +11,10 @@
 //!   card), listing its lessons through the shared row widget (read /
 //!   unread / updated badges, read date).
 //! - **Reading view** (a lesson open): the lesson spans the whole window —
-//!   a header row (title, course, status badges, mark-read/unread, close),
-//!   a body scroll area filling the viewport, and the footer hint — the
-//!   same full-panel idiom the Exercise tab's exercise view uses.
+//!   a header row (title, course, status badges, mark-read/unread, close)
+//!   that folds to a one-line strip via its caret button so the body gets
+//!   the whole viewport, and a body scroll area filling everything below
+//!   it — the same full-panel idiom the Exercise tab's exercise view uses.
 //!
 //! The row rendering is shared with the Courses tab's lessons section
 //! ([`widgets::lesson_row`]); the read state comes from the gathered
@@ -30,9 +31,6 @@ use super::super::charts::badge_wrapped;
 use super::super::theme;
 use super::super::widgets::{self, LessonRow};
 use super::courses::CourseInfo;
-
-/// Reserve below the reading view's body scroll area for the footer row.
-const FOOTER_RESERVE: f32 = 40.0;
 
 impl LearnApp {
     /// The Read tab: the grouped lesson list, or the full-window reading
@@ -63,8 +61,9 @@ impl LearnApp {
     }
 
     /// The full-window reading view of one lesson: header row (title,
-    /// course, status badges, mark-read/unread, close), a body scroll
-    /// area filling the viewport, and the footer hint. The auto-mark rule:
+    /// course, status badges, mark-read/unread, close — foldable to a
+    /// one-line strip via the caret button), and a body scroll area
+    /// filling everything below it. The auto-mark rule:
     /// *reaching* the bottom marks the lesson read, once per open (a
     /// lesson that fits the viewport without scrolling is already at its
     /// bottom); a manual unmark consumes the edge for this open, so it
@@ -124,10 +123,17 @@ impl LearnApp {
         // the buttons instead of sliding underneath them. When that cap
         // would squeeze the title into a sliver the buttons drop onto
         // their own right-aligned row instead (the shared drop-down
-        // pattern).
-        let actions_w = 280.0 + if read && updated { 140.0 } else { 0.0 };
+        // pattern). Folded (`read_header_folded`), the header shrinks to
+        // one strip — title + Close — and the fold caret is the group's
+        // leftmost button either way.
+        let folded = self.read_header_folded;
+        let actions_w = if folded {
+            140.0
+        } else {
+            280.0 + if read && updated { 140.0 } else { 0.0 }
+        };
         let title_w = (ui.available_width() - actions_w).max(120.0);
-        let actions_own_row = ui.available_width() - actions_w < 240.0;
+        let actions_own_row = !folded && ui.available_width() - actions_w < 240.0;
         let title_column = |ui: &mut egui::Ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
@@ -145,9 +151,32 @@ impl LearnApp {
                 ui.weak(format!("· {course_id} · {lesson_id}"));
             });
         };
+        let mut fold_toggle = false;
         let mut actions = |ui: &mut egui::Ui| {
-            // Right-to-left: Close rightmost, the mark button left of
-            // it (the native picker's [primary][cancel] placement).
+            // Right-to-left: the fold caret lands leftmost, Close left of
+            // the mark button (the native picker's [primary][cancel]
+            // placement).
+            let glyph = if folded {
+                egui_phosphor::regular::CARET_DOWN
+            } else {
+                egui_phosphor::regular::CARET_UP
+            };
+            let tooltip = if folded {
+                "Expand the lesson header"
+            } else {
+                "Fold the lesson header (give the text more room)"
+            };
+            if ui.small_button(glyph).on_hover_text(tooltip).clicked() {
+                fold_toggle = true;
+            }
+            if folded {
+                // The folded strip's only other control: Close.
+                let close = ui.small_button(format!("{}  Close", egui_phosphor::regular::X));
+                if close.clicked() {
+                    self.open_lesson(None);
+                }
+                return;
+            }
             let close = ui.small_button(format!("{}  Close", egui_phosphor::regular::X));
             if close.clicked() {
                 self.open_lesson(None);
@@ -182,7 +211,27 @@ impl LearnApp {
                 }
             }
         };
-        if actions_own_row {
+        if folded {
+            // The folded strip: the title wraps in a width-capped column
+            // beside the caret + Close group.
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_max_width(title_w);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(&lesson.title)
+                                .strong()
+                                .color(p.text)
+                                .size(16.0),
+                        );
+                        ui.label(RichText::new(format!("· {course_title}")).weak().size(15.0));
+                    });
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                    actions(ui);
+                });
+            });
+        } else if actions_own_row {
             title_column(ui);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -204,10 +253,13 @@ impl LearnApp {
         // The closure borrows `self` mutably; the body below borrows it
         // too.
         drop(actions);
+        if fold_toggle {
+            self.read_header_folded = !folded;
+        }
         ui.add_space(8.0);
 
         // ---- body: fills the viewport, scrolls inside its panel
-        let body_h = (ui.available_height() - FOOTER_RESERVE).max(140.0);
+        let body_h = ui.available_height();
         // The card chrome around the scroll area is its margins (28pt)
         // plus a little padding — reserve them from the body height.
         let inner_h = (body_h - 36.0).max(100.0);
@@ -238,10 +290,6 @@ impl LearnApp {
                 self.read_auto_marked = false;
             }
         });
-
-        // ---- footer hint
-        ui.add_space(6.0);
-        ui.weak("Scrolling to the end marks the lesson read.");
     }
 
     /// List mode: the continue-reading shortcut, the Expand all /

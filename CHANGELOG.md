@@ -31,6 +31,11 @@ All notable changes to this project are documented here. The format follows
   row (the arrangement reorders live under the pointer; a bare press
   keeps it, so a stray tap never shuffles). The ↑/↓ button pairs are gone;
   a render test presses, drags and releases a handle to pin the gesture.
+- **The reader's header folds away** — the reading view's header carries a
+  fold caret: folded, it shrinks to a one-line strip (title + Close) and
+  the lesson body gets the whole viewport. The "Scrolling to the end
+  marks the lesson read." footer hint is gone as well — the body now also
+  uses the space the footer reserved.
 
 ### Fixed
 
