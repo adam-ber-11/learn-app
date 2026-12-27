@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The radio groups stack under their label again** — 0.2.2's end-of-line
+  knob placement stair-stepped the radio groups on narrow windows (each
+  option wrapped onto its own right-aligned line, the group clipped at
+  the card edge); below 560 pt the label now stacks above the options as
+  before, while the single-value entry boxes keep the end-of-line knob and
+  the hint text keeps its own full-width line. Narrow-window baselines
+  rebaselined.
+
 ## [0.2.2] — 2026-12-27
 
 ### Changed

@@ -579,8 +579,9 @@ fn renders_the_phone_viewports() {
         Screen::Settings,
         "the tab bar's last cell switches screens"
     );
-    // The stacked settings rows: the knob sits at the end of the label's
-    // line and the hint drops below it.
+    // The settings rows on a phone: the radio groups stack their label
+    // above the options, the entry boxes keep the knob at the end of the
+    // label's line, and the hint drops below either way.
     harness.step();
     snapshot(&mut harness, "phone-portrait-settings-light");
 

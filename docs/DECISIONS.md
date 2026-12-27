@@ -140,9 +140,11 @@ button.
 title row wrap inside their card (`horizontal_wrapped` + `badge_wrapped`;
 the picker title stays a separate label beside a bare checkbox so clicking
 the title still toggles the course), and the trailing action group uses
-`widgets::course_header`'s drop-down. Settings rows keep the label's line
-with the knob at its end and the hint text on its own line below
-(`knob_row`) instead of squeezing the hints into a sliver; the exercises
+`widgets::course_header`'s drop-down. Below 560 pt a settings row
+(`knob_row`) keeps the hint text on its own full-width line: radio groups
+stack the label above the options, single-value entry boxes keep the knob
+at the end of the label's line — neither squeezes the hints into a sliver;
+the exercises
 table carries a `min_scrolled_width` floor so a phone scrolls it sideways
 instead of overlapping the right-aligned review button onto the interval
 cell; and a lesson row's read date joins its meta row *under* the title on

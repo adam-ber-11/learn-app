@@ -53,12 +53,14 @@ impl LearnApp {
                     ui.weak("FSRS knobs — persisted per database; the CLI and the next session you start use them.");
                     ui.add_space(10.0);
                     // [`knob_row`] rows: the label sits in its fixed left
-                    // column beside the knobs while the row is wide, and
-                    // stacks above them on narrow ones.
+                    // column beside the knobs while the row is wide; below
+                    // the threshold the entry boxes keep the knob at the end
+                    // of the label's line ([`KnobNarrow::EndOfLine`]).
                     knob_row(
                         ui,
                         "New exercises per session",
                         Some("daily_new"),
+                        KnobNarrow::EndOfLine,
                         |ui| {
                             // Explicit scope id: the banner above consumes
                             // auto ids, and its removal would otherwise
@@ -87,6 +89,7 @@ impl LearnApp {
                         ui,
                         "Mastery streak",
                         Some("consecutive correct answers mark an exercise mastered"),
+                        KnobNarrow::EndOfLine,
                         |ui| {
                             ui.scope_builder(
                                 egui::UiBuilder::new()
@@ -109,6 +112,7 @@ impl LearnApp {
                         ui,
                         "Desired retention",
                         Some("target recall probability — higher means more frequent reviews"),
+                        KnobNarrow::EndOfLine,
                         |ui| {
                             ui.scope_builder(
                                 egui::UiBuilder::new()
@@ -145,43 +149,40 @@ impl LearnApp {
                     // The radio groups stay wrapped inside their row, so
                     // narrow windows fold the options onto more lines —
                     // and [`knob_row`] stacks the label above them there
-                    // instead of squeezing the group into a sliver.
-                    knob_row(ui, "Feedback on correct answers", None, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            for (mode, label) in [
-                                (CycleFeedback::Skip, "Skip"),
-                                (
-                                    CycleFeedback::SkipWithoutExplanation,
-                                    "Skip without explanation",
-                                ),
-                                (CycleFeedback::Show, "Always show"),
-                            ] {
-                                if ui
-                                    .radio_value(&mut self.cycle_feedback, mode, label)
-                                    .changed()
-                                {
-                                    save_flow = true;
-                                }
+                    // ([`KnobNarrow::Stacked`]) instead of squeezing the
+                    // group into a sliver or stair-stepping it.
+                    knob_row(ui, "Feedback on correct answers", None, KnobNarrow::Stacked, |ui| {
+                        for (mode, label) in [
+                            (CycleFeedback::Skip, "Skip"),
+                            (
+                                CycleFeedback::SkipWithoutExplanation,
+                                "Skip without explanation",
+                            ),
+                            (CycleFeedback::Show, "Always show"),
+                        ] {
+                            if ui
+                                .radio_value(&mut self.cycle_feedback, mode, label)
+                                .changed()
+                            {
+                                save_flow = true;
                             }
-                        });
+                        }
                     });
                     ui.weak("Skip — go straight to the next exercise; a toast shows the verdict and the next review date. “Skip without explanation” keeps the feedback card when the exercise carries an explanation.");
                     ui.add_space(8.0);
-                    knob_row(ui, "Submit single-choice on pick", None, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            for (mode, label) in [
-                                (PickSubmit::ClicksAndKeys, "Click or key"),
-                                (PickSubmit::KeysOnly, "Keys only"),
-                                (PickSubmit::Off, "Off"),
-                            ] {
-                                if ui
-                                    .radio_value(&mut self.cycle_pick_submit, mode, label)
-                                    .changed()
-                                {
-                                    save_flow = true;
-                                }
+                    knob_row(ui, "Submit single-choice on pick", None, KnobNarrow::Stacked, |ui| {
+                        for (mode, label) in [
+                            (PickSubmit::ClicksAndKeys, "Click or key"),
+                            (PickSubmit::KeysOnly, "Keys only"),
+                            (PickSubmit::Off, "Off"),
+                        ] {
+                            if ui
+                                .radio_value(&mut self.cycle_pick_submit, mode, label)
+                                .changed()
+                            {
+                                save_flow = true;
                             }
-                        });
+                        }
                     });
                     ui.weak("Multiple-choice and true/false submit the instant you pick — a click, a digit, or T/F. “Keys only” still requires the Submit button after a mouse pick.");
                     ui.add_space(8.0);
@@ -414,18 +415,32 @@ impl LearnApp {
     }
 }
 
+/// Where a narrow row's controls sit relative to their label.
+///
+/// [`KnobNarrow::Stacked`] puts the label on its own line **above** the
+/// controls (radio groups: several options flow and wrap beneath it);
+/// [`KnobNarrow::EndOfLine`] keeps the controls at the **end of the
+/// label's line**, right-aligned (single-value entry boxes: one value
+/// never wraps, and the label wraps beside it). The hint text drops to
+/// its own full-width line below either way.
+#[derive(Clone, Copy)]
+enum KnobNarrow {
+    Stacked,
+    EndOfLine,
+}
+
 /// One settings row: the label in its fixed left column with the controls
 /// beside it while the row is wide enough for both; below the threshold
-/// the label keeps its line and the controls move to the **end of that
-/// line** (right-aligned), the hint text dropping to its own full-width
+/// [`narrow`](KnobNarrow) decides where the controls go (the label keeps
+/// its own line either way) and the hint text drops to its own full-width
 /// line. On a phone the side-by-side layout squeezed the hint text into
-/// a one-word column and left the knobs floating in a sea of whitespace;
-/// the end-of-line knob keeps the row's rhythm like a native settings
-/// list instead.
+/// a one-word column and left the knobs floating in a sea of whitespace —
+/// both narrow layouts read like a native settings list instead.
 fn knob_row(
     ui: &mut egui::Ui,
     label: &str,
     hint: Option<&str>,
+    narrow: KnobNarrow,
     controls: impl FnOnce(&mut egui::Ui),
 ) {
     const SIDE_BY_SIDE_MIN: f32 = 560.0;
@@ -434,15 +449,23 @@ fn knob_row(
     const CONTROL_RESERVE: f32 = 170.0;
     if ui.available_width() < SIDE_BY_SIDE_MIN {
         ui.add_space(4.0);
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_max_width((ui.available_width() - CONTROL_RESERVE).max(120.0));
+        match narrow {
+            KnobNarrow::Stacked => {
                 ui.add(egui::Label::new(RichText::new(label)).wrap());
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                controls(ui);
-            });
-        });
+                ui.horizontal_wrapped(controls);
+            }
+            KnobNarrow::EndOfLine => {
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_max_width((ui.available_width() - CONTROL_RESERVE).max(120.0));
+                        ui.add(egui::Label::new(RichText::new(label)).wrap());
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                        controls(ui);
+                    });
+                });
+            }
+        }
         if let Some(hint) = hint {
             ui.weak(hint);
         }
