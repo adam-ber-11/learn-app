@@ -40,9 +40,12 @@ use text::TextGrader;
 /// variant must round-trip through serde.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum UserAnswer {
-    /// Index into the displayed options (`multiple_choice`).
+    /// Index into the exercise's options — *canonical*, not display: the
+    /// display-number → original-index remap happens before the engine
+    /// sees the answer (`multiple_choice`).
     Choice(usize),
-    /// Indices into the displayed options (`multi_select`); compared as a set.
+    /// Indices into the exercise's options, canonical like [`Choice`];
+    /// compared as a set (`multi_select`).
     Choices(Vec<usize>),
     /// The boolean picked (`true_false`).
     Bool(bool),

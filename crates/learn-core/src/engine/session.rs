@@ -206,10 +206,6 @@ struct Current {
     /// on the repeat.
     early: bool,
     weak: bool,
-    /// The choice kinds' display permutation (see [`NextUp::display_options`])
-    /// — [`Engine::submit`] needs it to render the user's picked options as
-    /// text in the [`Feedback`].
-    display_options: Option<Vec<usize>>,
 }
 
 /// How a practice (adaptive-feed) session ends.
@@ -927,7 +923,7 @@ impl Engine {
             interval_days: next_state.interval_days,
             due: next_state.due,
             correct_answer: correct_answer(exercise),
-            user_answer: user_answer(exercise, answer, current.display_options.as_deref()),
+            user_answer: user_answer(exercise, answer),
         })
     }
 
@@ -1105,7 +1101,6 @@ impl Engine {
             seed,
             early,
             weak,
-            display_options: display_options.clone(),
         });
         self.graded = false;
 
@@ -1277,18 +1272,14 @@ pub fn correct_answer(exercise: &Exercise) -> Option<String> {
 /// `None` for `flashcard` (self-graded: the rating carries the signal) and
 /// when the answer shape carries no displayable text.
 ///
-/// `display_options` is the presentation shuffle of the last serve (see
-/// [`NextUp::display_options`]): a [`UserAnswer::Choice`] /
-/// [`UserAnswer::Choices`] stores *display* positions, and without the
-/// permutation the picked option texts cannot be recovered.
-pub fn user_answer(
-    exercise: &Exercise,
-    answer: &UserAnswer,
-    display_options: Option<&[usize]>,
-) -> Option<String> {
-    // Display position → the option's text (choice kinds only).
-    let option_text = |pos: usize| -> Option<String> {
-        let idx = display_options?.get(pos).copied()?;
+/// [`UserAnswer::Choice`] / [`UserAnswer::Choices`] carry **canonical**
+/// option indices (the display-number → original-index remap happens in
+/// [`parse_with_display`](crate::parse::parse_with_display) and the GUI's
+/// `answer_for` before the engine sees the answer), so they index
+/// `options` directly.
+pub fn user_answer(exercise: &Exercise, answer: &UserAnswer) -> Option<String> {
+    // Canonical option index → the option's text (choice kinds only).
+    let option_text = |idx: usize| -> Option<String> {
         match &exercise.kind {
             ExerciseKind::MultipleChoice { options, .. }
             | ExerciseKind::MultiSelect { options, .. } => options.get(idx).cloned(),
@@ -1296,9 +1287,9 @@ pub fn user_answer(
         }
     };
     let text = match answer {
-        UserAnswer::Choice(pos) => option_text(*pos)?,
-        UserAnswer::Choices(positions) => {
-            let parts: Option<Vec<String>> = positions.iter().map(|p| option_text(*p)).collect();
+        UserAnswer::Choice(idx) => option_text(*idx)?,
+        UserAnswer::Choices(idxs) => {
+            let parts: Option<Vec<String>> = idxs.iter().map(|i| option_text(*i)).collect();
             parts?.join(", ")
         }
         UserAnswer::Bool(b) => b.to_string(),
@@ -1469,8 +1460,10 @@ mod tests {
         assert_eq!(fb.user_answer.as_deref(), Some("false"));
         assert_eq!(fb.correct_answer.as_deref(), Some("true"));
 
-        // multiple_choice: the display position resolves back to the picked
-        // option's text (the shuffle must not leak the index).
+        // multiple_choice: the answer carries *canonical* option indices
+        // (the GUI/CLI remap display numbers before submitting), so the
+        // rendering indexes `options` directly — the user picking the
+        // option shown first submits `Choice(display[0])`.
         let course = crate::loader::load_file(
             &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../courses/math.toml"),
         )
@@ -1484,11 +1477,26 @@ mod tests {
             ExerciseKind::MultipleChoice { options, .. } => options,
             other => panic!("expected multiple_choice, got {other:?}"),
         };
-        let fb = e.submit(&UserAnswer::Choice(0), false).expect("submit");
+        let fb = e
+            .submit(&UserAnswer::Choice(display[0]), false)
+            .expect("submit");
         assert_eq!(
             fb.user_answer.as_deref(),
             Some(options[display[0]].as_str())
         );
+
+        // multi_select: each canonical index renders as its option text,
+        // joined in the order submitted.
+        let course = crate::loader::load_file(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml"),
+        )
+        .expect("english");
+        let mut e = Engine::new(vec![course], None).expect("engine");
+        e.study("english", "en-003").expect("study");
+        let fb = e
+            .submit(&UserAnswer::Choices(vec![0, 2]), false)
+            .expect("submit");
+        assert_eq!(fb.user_answer.as_deref(), Some("dog, horse"));
 
         // fill_blank: the typed entries render joined, like the key.
         let course = crate::loader::load_file(
