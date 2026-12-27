@@ -19,6 +19,14 @@ All notable changes to this project are documented here. The format follows
   mirrors the theme pref into localStorage, and "follow system" resolves
   against the OS like the app's own resolver.
 
+### Changed
+
+- **The order exercise reorders by dragging** — each row of an `order`
+  exercise carries a drag handle at its start: press and drag to move the
+  row (the arrangement reorders live under the pointer; a bare press
+  keeps it, so a stray tap never shuffles). The ↑/↓ button pairs are gone;
+  a render test presses, drags and releases a handle to pin the gesture.
+
 ### Fixed
 
 - **The radio groups stack under their label again** — 0.2.2's end-of-line

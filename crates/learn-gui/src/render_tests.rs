@@ -2333,6 +2333,79 @@ fn picker_selection_survives_a_restart() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// The order exercise's drag handles: a press-and-drag moves the row onto
+/// the drop row (the arrangement reorders live), while a bare press keeps
+/// it — the up/down buttons' replacement.
+#[test]
+fn order_exercise_drag_reorders_rows() {
+    one_harness_at_a_time!();
+    let db = temp_db("order-dnd");
+    let app = app(fixture_courses(), db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Exercise;
+    harness.state_mut().session_seed = Some(2);
+    harness.state_mut().review_exercise("math", "math-006"); // the order fixture
+    harness.step();
+    harness.step();
+
+    let order = |h: &Harness<LearnApp>| -> Vec<usize> {
+        let Phase::Exercising(ex) = &h.state().phase else {
+            panic!("expected an exercise, got {:?}", h.state().phase);
+        };
+        ex.inputs.order_current.clone()
+    };
+    let before = order(&harness);
+    assert!(before.len() >= 2, "the fixture has several items");
+
+    let glyph = egui_phosphor::regular::HAND_GRABBING;
+    let handles: Vec<egui::Rect> = harness
+        .query_all_by_label_contains(glyph)
+        .map(|n| n.rect())
+        .collect();
+    assert_eq!(handles.len(), before.len(), "one handle per row");
+    let start = handles[0].center();
+
+    // A bare press (no movement) must not reorder.
+    harness.hover_at(start);
+    harness.event(egui::Event::PointerButton {
+        pos: start,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    assert_eq!(order(&harness), before, "a press alone keeps the order");
+
+    // Drag row 0 onto row 1: the arrangement swaps live.
+    let drop = handles[1].center();
+    harness.event(egui::Event::PointerMoved(drop));
+    harness.step();
+    let after = order(&harness);
+    assert_eq!(
+        after[1], before[0],
+        "the dragged item lands on the drop row"
+    );
+    assert_eq!(after[0], before[1]);
+
+    // Release: the drag ends and the arrangement sticks.
+    harness.event(egui::Event::PointerButton {
+        pos: drop,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    assert_eq!(order(&harness), after, "the release keeps the arrangement");
+    snapshot(&mut harness, "order-dnd-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 /// The exercise card's "Show answer" aid: reveals the canonical answer
 /// without grading (the render-test seed serves the order exercise, whose
 /// answer is canonical).

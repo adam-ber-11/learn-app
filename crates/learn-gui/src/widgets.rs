@@ -548,10 +548,37 @@ fn free_text_widget(ui: &mut egui::Ui, inputs: &mut AnswerInputs, focus_pending:
     }
 }
 
-/// `order`: the displayed items with ↑/↓ buttons; the arrangement is stored
-/// as canonical item indices, submitted as item strings.
+/// The `order` widget's drag-and-drop state — kept in egui's `Data` map
+/// (keyed by the widget's id) so it survives across frames: one entry
+/// records the row being dragged (plus where the press landed — the
+/// movement threshold), the other the per-row handle rects the live
+/// reorder compares against (the previous frame's geometry).
+#[derive(Clone, Default)]
+struct OrderDnd {
+    /// The row currently dragged, in the *current* arrangement (updated
+    /// as the swap moves the row).
+    drag_from: Option<usize>,
+    /// Where the drag's press landed (the swap threshold's origin).
+    drag_origin: Option<egui::Pos2>,
+    /// One handle rect per row (row index → rect).
+    handles: Vec<egui::Rect>,
+}
+
+/// `order`: one row per item with a **drag handle** at the start of every
+/// row — press and drag to reorder (the arrangement is stored as
+/// canonical item indices, submitted as item strings). The drop target is
+/// the row whose handle comes nearest the pointer, so the arrangement
+/// reorders live while dragging.
 fn order_widget(ui: &mut egui::Ui, items: &[String], inputs: &mut AnswerInputs) {
     let len = inputs.order_current.len();
+    let id = ui.scope_id().with("order-dnd");
+    // Clone-in / clone-out: the `Data` map hands out references tied to
+    // its own borrow, and the drag spans the whole render below.
+    let mut dnd: OrderDnd = ui.ctx().data_mut(|d| d.get_temp(id)).unwrap_or_default();
+    if dnd.handles.len() != len {
+        dnd.handles.resize(len, egui::Rect::NOTHING);
+    }
+
     for pos in 0..len {
         let label = inputs
             .order_current
@@ -562,14 +589,70 @@ fn order_widget(ui: &mut egui::Ui, items: &[String], inputs: &mut AnswerInputs) 
         ui.horizontal(|ui| {
             ui.label(format!("{}.", pos + 1));
             ui.label(label);
-            if pos > 0 && ui.small_button("↑").clicked() {
-                inputs.order_current.swap(pos, pos - 1);
-            }
-            if pos + 1 < len && ui.small_button("↓").clicked() {
-                inputs.order_current.swap(pos, pos + 1);
+            let resp = ui
+                .add(
+                    egui::Button::new(egui_phosphor::regular::HAND_GRABBING)
+                        .small()
+                        .frame(true),
+                )
+                .on_hover_text("Drag to reorder");
+            dnd.handles[pos] = resp.rect;
+            // A *drag-only* widget over the button's rect (a second id):
+            // the button's click sense would postpone the drag decision
+            // until the pointer moved past the click distance, so the
+            // pickup would lag the gesture. Pure drag senses fire on the
+            // press frame itself.
+            let drag = ui.interact(resp.rect, resp.id.with("dnd-drag"), egui::Sense::drag());
+            if drag.drag_started() {
+                dnd.drag_from = Some(pos);
+                dnd.drag_origin = ui.input(|i| i.pointer.latest_pos());
             }
         });
     }
+
+    // Live reorder: while a row is held, move it to the row whose handle
+    // sits nearest the pointer — but only once the pointer has travelled
+    // half a row pitch from the press, so a bare press never reorders.
+    // Keyed on the pointer state, not the handle's response id: the
+    // reorder itself shifts the rows' auto ids mid-drag.
+    if dnd.drag_from.is_some() && !ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary))
+    {
+        dnd.drag_from = None;
+        dnd.drag_origin = None;
+    }
+    if let (Some(from), Some(pointer), Some(origin)) = (
+        dnd.drag_from,
+        ui.input(|i| i.pointer.latest_pos()),
+        dnd.drag_origin,
+    ) {
+        let pitch = dnd
+            .handles
+            .get(1)
+            .zip(dnd.handles.first())
+            .map_or(f32::INFINITY, |(b, a)| (b.center().y - a.center().y).abs());
+        let moved = (pointer - origin).length() >= pitch / 2.0;
+        let target = moved.then(|| {
+            dnd.handles
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != from)
+                .min_by(|(_, a), (_, b)| {
+                    let da = (a.center() - pointer).length_sq();
+                    let db = (b.center() - pointer).length_sq();
+                    da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .map(|(i, _)| i)
+        });
+        if let Some(Some(target)) = target
+            && target != from
+        {
+            inputs.order_current.swap(from, target);
+            dnd.drag_from = Some(target);
+        }
+    }
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(id, dnd.clone());
+    });
 }
 
 /// `match`: one dropdown per displayed left, offering every displayed right.
