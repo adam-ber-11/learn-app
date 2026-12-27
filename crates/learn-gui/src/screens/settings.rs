@@ -52,80 +52,68 @@ impl LearnApp {
                     ui.label(RichText::new("Scheduling").strong().color(p.text).size(15.0));
                     ui.weak("FSRS knobs — persisted per database; the CLI and the next session you start use them.");
                     ui.add_space(10.0);
-                    // Plain `horizontal` rows + a wrapped knob group: see the
-                    // Session flow card — a wrapping label in a wrapped row
-                    // paints off the row's centreline, so the knob and the
-                    // label never share a baseline.
-                    ui.horizontal(|ui| {
-                        knob_label(ui, "New exercises per session");
-                        ui.horizontal_wrapped(|ui| {
-                            // Explicit scope id: the banner above consumes
-                            // auto ids, and its removal would otherwise shift
-                            // this widget's auto id mid-edit and drop focus.
-                            ui.scope_builder(
-                                egui::UiBuilder::new()
-                                    .scope_id(egui::Id::unique("settings_daily_new")),
-                                |ui| {
-                                    if ui
-                                        .add(
-                                            egui::DragValue::new(&mut self.daily_new)
-                                                .range(1..=50),
-                                        )
-                                        .changed()
-                                    {
-                                        // Edits make the settings unsaved ⇒
-                                        // the banner ("Saved — …") is stale;
-                                        // drop it.
-                                        self.dismiss_message();
-                                    }
-                                },
-                            );
-                            ui.weak("daily_new");
-                        });
+                    // [`knob_row`] rows: the label sits in its fixed left
+                    // column beside the knobs while the row is wide, and
+                    // stacks above them on narrow ones.
+                    knob_row(ui, "New exercises per session", |ui| {
+                        // Explicit scope id: the banner above consumes
+                        // auto ids, and its removal would otherwise shift
+                        // this widget's auto id mid-edit and drop focus.
+                        ui.scope_builder(
+                            egui::UiBuilder::new()
+                                .scope_id(egui::Id::unique("settings_daily_new")),
+                            |ui| {
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut self.daily_new).range(1..=50),
+                                    )
+                                    .changed()
+                                {
+                                    // Edits make the settings unsaved ⇒
+                                    // the banner ("Saved — …") is stale;
+                                    // drop it.
+                                    self.dismiss_message();
+                                }
+                            },
+                        );
+                        ui.weak("daily_new");
                     });
-                    ui.horizontal(|ui| {
-                        knob_label(ui, "Mastery streak");
-                        ui.horizontal_wrapped(|ui| {
-                            ui.scope_builder(
-                                egui::UiBuilder::new()
-                                    .scope_id(egui::Id::unique("settings_streak")),
-                                |ui| {
-                                    if ui
-                                        .add(
-                                            egui::DragValue::new(&mut self.mastery_streak)
-                                                .range(1..=10),
-                                        )
-                                        .changed()
-                                    {
-                                        self.dismiss_message();
-                                    }
-                                },
-                            );
-                            ui.weak("consecutive correct answers mark an exercise mastered");
-                        });
+                    knob_row(ui, "Mastery streak", |ui| {
+                        ui.scope_builder(
+                            egui::UiBuilder::new()
+                                .scope_id(egui::Id::unique("settings_streak")),
+                            |ui| {
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut self.mastery_streak).range(1..=10),
+                                    )
+                                    .changed()
+                                {
+                                    self.dismiss_message();
+                                }
+                            },
+                        );
+                        ui.weak("consecutive correct answers mark an exercise mastered");
                     });
-                    ui.horizontal(|ui| {
-                        knob_label(ui, "Desired retention");
-                        ui.horizontal_wrapped(|ui| {
-                            ui.scope_builder(
-                                egui::UiBuilder::new()
-                                    .scope_id(egui::Id::unique("settings_retention")),
-                                |ui| {
-                                    if ui
-                                        .add(
-                                            egui::DragValue::new(&mut self.desired_retention)
-                                                .range(0.70..=0.95)
-                                                .speed(0.01)
-                                                .fixed_decimals(2),
-                                        )
-                                        .changed()
-                                    {
-                                        self.dismiss_message();
-                                    }
-                                },
-                            );
-                            ui.weak("target recall probability — higher means more frequent reviews");
-                        });
+                    knob_row(ui, "Desired retention", |ui| {
+                        ui.scope_builder(
+                            egui::UiBuilder::new()
+                                .scope_id(egui::Id::unique("settings_retention")),
+                            |ui| {
+                                if ui
+                                    .add(
+                                        egui::DragValue::new(&mut self.desired_retention)
+                                            .range(0.70..=0.95)
+                                            .speed(0.01)
+                                            .fixed_decimals(2),
+                                    )
+                                    .changed()
+                                {
+                                    self.dismiss_message();
+                                }
+                            },
+                        );
+                        ui.weak("target recall probability — higher means more frequent reviews");
                     });
                     ui.add_space(10.0);
                     if widgets::primary_button(ui, &p, "Save settings", vec2(150.0, 32.0), true) {
@@ -140,49 +128,42 @@ impl LearnApp {
                     ui.label(RichText::new("Session flow").strong().color(p.text).size(15.0));
                     ui.weak("How fast the exercise cycle runs — saved per change. Wrong and partial answers always get the full feedback screen.");
                     ui.add_space(10.0);
-                    // Plain `horizontal` (not `…_wrapped`) for the row: a
-                    // wrapping label in a wrapped row paints its galley off
-                    // the row's centreline and the options float above it.
-                    // The radio group stays wrapped inside, so narrow windows
-                    // still fold the options onto more lines.
-                    ui.horizontal(|ui| {
-                        knob_label(ui, "Feedback on correct answers");
-                        ui.horizontal_wrapped(|ui| {
-                            for (mode, label) in [
-                                (CycleFeedback::Skip, "Skip"),
-                                (
-                                    CycleFeedback::SkipWithoutExplanation,
-                                    "Skip without explanation",
-                                ),
-                                (CycleFeedback::Show, "Always show"),
-                            ] {
-                                if ui
-                                    .radio_value(&mut self.cycle_feedback, mode, label)
-                                    .changed()
-                                {
-                                    save_flow = true;
-                                }
+                    // The radio groups stay wrapped inside their row, so
+                    // narrow windows fold the options onto more lines —
+                    // and [`knob_row`] stacks the label above them there
+                    // instead of squeezing the group into a sliver.
+                    knob_row(ui, "Feedback on correct answers", |ui| {
+                        for (mode, label) in [
+                            (CycleFeedback::Skip, "Skip"),
+                            (
+                                CycleFeedback::SkipWithoutExplanation,
+                                "Skip without explanation",
+                            ),
+                            (CycleFeedback::Show, "Always show"),
+                        ] {
+                            if ui
+                                .radio_value(&mut self.cycle_feedback, mode, label)
+                                .changed()
+                            {
+                                save_flow = true;
                             }
-                        });
+                        }
                     });
                     ui.weak("Skip — go straight to the next exercise; a toast shows the verdict and the next review date. “Skip without explanation” keeps the feedback card when the exercise carries an explanation.");
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        knob_label(ui, "Submit single-choice on pick");
-                        ui.horizontal_wrapped(|ui| {
-                            for (mode, label) in [
-                                (PickSubmit::ClicksAndKeys, "Click or key"),
-                                (PickSubmit::KeysOnly, "Keys only"),
-                                (PickSubmit::Off, "Off"),
-                            ] {
-                                if ui
-                                    .radio_value(&mut self.cycle_pick_submit, mode, label)
-                                    .changed()
-                                {
-                                    save_flow = true;
-                                }
+                    knob_row(ui, "Submit single-choice on pick", |ui| {
+                        for (mode, label) in [
+                            (PickSubmit::ClicksAndKeys, "Click or key"),
+                            (PickSubmit::KeysOnly, "Keys only"),
+                            (PickSubmit::Off, "Off"),
+                        ] {
+                            if ui
+                                .radio_value(&mut self.cycle_pick_submit, mode, label)
+                                .changed()
+                            {
+                                save_flow = true;
                             }
-                        });
+                        }
                     });
                     ui.weak("Multiple-choice and true/false submit the instant you pick — a click, a digit, or T/F. “Keys only” still requires the Submit button after a mouse pick.");
                     ui.add_space(8.0);
@@ -412,6 +393,27 @@ impl LearnApp {
         if cancel_reset {
             self.confirm_reset = false;
         }
+    }
+}
+
+/// One settings row: the label in its fixed left column with the controls
+/// beside it while the row is wide enough for both; below the threshold
+/// the label stacks **above** the controls so they get the full card
+/// width. On a phone the side-by-side layout squeezed the hint text into
+/// a one-word column and left the knobs floating in a sea of whitespace —
+/// the stacked layout reads like a native settings list instead.
+fn knob_row(ui: &mut egui::Ui, label: &str, controls: impl FnOnce(&mut egui::Ui)) {
+    const SIDE_BY_SIDE_MIN: f32 = 560.0;
+    if ui.available_width() < SIDE_BY_SIDE_MIN {
+        ui.add_space(4.0);
+        ui.label(label);
+        ui.horizontal_wrapped(controls);
+        ui.add_space(6.0);
+    } else {
+        ui.horizontal(|ui| {
+            knob_label(ui, label);
+            ui.horizontal_wrapped(controls);
+        });
     }
 }
 
