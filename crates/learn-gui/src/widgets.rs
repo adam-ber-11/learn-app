@@ -240,10 +240,8 @@ pub struct LessonRow {
 /// Read tab.
 pub type LessonAction = (&'static str, &'static str);
 
-/// The status badges of one lesson row: `read` / `unread` / `updated`
-/// plus the read date. Shared by [`lesson_row`] and the reading view's
-/// header so the status vocabulary stays in one place.
-pub fn lesson_badges(ui: &mut egui::Ui, p: &super::theme::Palette, lesson: &LessonRow) {
+/// The status badge of one lesson row: `read` / `unread` / `updated`.
+pub fn lesson_status_badge(ui: &mut egui::Ui, p: &super::theme::Palette, lesson: &LessonRow) {
     let (label, color) = if !lesson.read {
         ("unread", p.near)
     } else if lesson.updated {
@@ -252,6 +250,13 @@ pub fn lesson_badges(ui: &mut egui::Ui, p: &super::theme::Palette, lesson: &Less
         ("read", p.correct)
     };
     super::charts::badge(ui, label, color, p);
+}
+
+/// The status badge **plus** the read date, inline. Shared by the reading
+/// view's header (a wide row) so the status vocabulary stays in one
+/// place; [`lesson_row`] splits them on narrow windows instead.
+pub fn lesson_badges(ui: &mut egui::Ui, p: &super::theme::Palette, lesson: &LessonRow) {
+    lesson_status_badge(ui, p, lesson);
     if let Some(date) = &lesson.read_at {
         ui.weak(format!("read {date}"));
     }
@@ -308,19 +313,33 @@ pub fn lesson_row(
             }
         }
     };
+    // The read date beside the badge eats ~110 pt before the title even
+    // starts — on a phone that pushes the title into a sliver and the
+    // whole row reads crooked. Below the threshold the date joins the
+    // meta row *under* the title (full title width, the date sitting
+    // beside the tags) instead.
+    const DATE_META_MIN: f32 = 560.0;
+    let date_inline = ui.available_width() >= DATE_META_MIN;
     ui.horizontal(|ui| {
-        lesson_badges(ui, p, lesson);
+        lesson_status_badge(ui, p, lesson);
+        if date_inline && let Some(date) = &lesson.read_at {
+            ui.weak(format!("read {date}"));
+        }
         ui.vertical(|ui| {
             ui.set_max_width((ui.available_width() - reserve).max(80.0));
             // Title + id + tag chips wrap together as the lesson's first
-            // line (the read/unread badge and read date sit left of it).
-            // The chips go through `badge_wrapped`: a `Frame`-based badge
-            // measures its child at the *remaining* line width, so one
-            // landing near the line's end would collapse to one character
-            // per line instead of wrapping whole.
+            // line (the read/unread badge sits left of it). The chips go
+            // through `badge_wrapped`: a `Frame`-based badge measures its
+            // child at the *remaining* line width, so one landing near the
+            // line's end would collapse to one character per line instead
+            // of wrapping whole.
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(&lesson.title).color(p.text));
                 ui.weak(format!("· {}", lesson.lesson_id));
+                if !date_inline && let Some(date) = &lesson.read_at {
+                    ui.add_space(2.0);
+                    ui.weak(format!("read {date}"));
+                }
                 for tag in &lesson.tags {
                     ui.add_space(2.0);
                     super::charts::badge_wrapped(ui, tag, p.weak_text, p);

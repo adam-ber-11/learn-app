@@ -579,6 +579,10 @@ fn renders_the_phone_viewports() {
         Screen::Settings,
         "the tab bar's last cell switches screens"
     );
+    // The stacked settings rows: the knob sits at the end of the label's
+    // line and the hint drops below it.
+    harness.step();
+    snapshot(&mut harness, "phone-portrait-settings-light");
 
     // The summary's stat cards stack one per line on a phone (equal
     // thirds would leave ~54 pt of inner width) and the "New session"
@@ -1390,6 +1394,55 @@ fn renders_the_dialogs_on_a_phone() {
         "the merge dialog spills off the phone screen: {title:?}"
     );
     snapshot(&mut harness, "phone-merge-dialog-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// The Courses exercise table in a phone window: the grid's floor width
+/// makes the table scroll **sideways** instead of squeezing its columns,
+/// so the right-aligned review button no longer overlaps the interval /
+/// due cells.
+#[test]
+fn renders_the_courses_table_in_a_phone_window() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("phone-table");
+    seed(&courses, &db);
+    let app = app(courses.clone(), db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(390.0, 784.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness.state_mut().expanded_courses = vec![courses[0].meta.id.clone()];
+    harness.step();
+    snapshot(&mut harness, "phone-courses-table-light");
+
+    let button = harness
+        .query_all_by_label_contains("review")
+        .next()
+        .expect("a review button")
+        .rect();
+    let due = harness
+        .query_all_by_label_contains("2026-")
+        .next()
+        .expect("a due date")
+        .rect();
+    assert!(
+        !button.intersects(due),
+        "the review button overlaps the due date on a phone: {button:?} vs {due:?}"
+    );
+
+    // A read lesson on a phone: the read date joins the meta row under
+    // the title (the badge stays inline) instead of offsetting it.
+    let course = &courses[0];
+    let lesson = course.lessons.first().expect("fixture lessons");
+    harness.state_mut().set_lesson_read(&course.meta.id, &lesson.id, true);
+    harness.step();
+    snapshot(&mut harness, "phone-courses-lesson-read-light");
 
     learn_core::fs::remove_file(&db).ok();
 }
