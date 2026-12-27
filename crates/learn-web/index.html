@@ -53,17 +53,39 @@
     <script>
         // Debug aid: any load-time failure paints its stack on the page
         // (the headless render checks read them off a screenshot).
-        window.addEventListener("error", (e) => {
+        // Deploy swap: Pages serves index.html with a 10-minute cache
+        // while every deploy replaces the hashed bundle — a stale index
+        // points at assets that no longer exist and the page blanks.
+        // On a resource error, reload once past the cache (the fresh
+        // index fetches the current bundle); a second failure paints.
+        let swapped = false;
+        const fail = (text) => {
             const pre = document.createElement("pre");
             pre.style.cssText = "position:fixed;inset:0;margin:0;padding:8px;font:12px monospace;white-space:pre-wrap";
-            pre.textContent = String(e.error?.stack ?? e.message ?? e);
+            pre.textContent = text;
             document.body.appendChild(pre);
-        });
+        };
+        window.addEventListener(
+            "error",
+            (e) => {
+                const el = e.target !== window ? e.target : null;
+                if (el && !swapped) {
+                    swapped = true;
+                    const url = new URL(location.href);
+                    url.searchParams.set("v", Date.now());
+                    location.replace(url);
+                    return;
+                }
+                if (el) {
+                    fail("failed to load " + (el.src || el.href || el));
+                    return;
+                }
+                fail(String(e.error?.stack ?? e.message ?? e));
+            },
+            true, // capture: resource errors fire on the element, not window
+        );
         window.addEventListener("unhandledrejection", (e) => {
-            const pre = document.createElement("pre");
-            pre.style.cssText = "position:fixed;inset:0;margin:0;padding:8px;font:12px monospace;white-space:pre-wrap";
-            pre.textContent = "rejection: " + String(e.reason?.stack ?? e.reason);
-            document.body.appendChild(pre);
+            fail("rejection: " + String(e.reason?.stack ?? e.reason));
         });
     </script>
 </body>
