@@ -25,17 +25,17 @@ pub fn newline(ui: &mut Ui) {
 /// the first text line** it stands beside, not the allocated row's geometric
 /// centre. The row carries the font's descent space (which no glyph reaches)
 /// — and inline-code chips stretch it further — so a marker centred on the
-/// row floats visibly above the text; centring it on the cap-height middle
-/// (the baseline lifted by ~half a cap height) puts it on the line's visual
-/// axis, exactly where the row numbers' glyphs sit.
+/// row floats visibly above the text. The optical middle is probed with an
+/// x-height glyph **and** a descender glyph (`"xp"`): the middle of that
+/// ink band (x-height top → descender bottom) is where the eye reads the
+/// centre of a line of text — the cap→baseline band rides high (lowercase
+/// mass sits below its middle) and even the cap→descender band still rides
+/// high next to descender-heavy words.
 fn marker_center_y(ui: &Ui, rect: Rect) -> f32 {
     let font_id = TextStyle::Body.resolve(ui.style());
-    // Probe the ink box of a cap + lowercase run: the middle of its mesh
-    // bounds is the optical centre of a line of mixed-case text (the cap
-    // tops and the x-height's baseline are the extremes that matter).
     let ink = ui
         .fonts_mut(|f| {
-            f.layout_no_wrap("Hx".to_owned(), font_id, egui::Color32::WHITE)
+            f.layout_no_wrap("xp".to_owned(), font_id, egui::Color32::WHITE)
                 .rows
                 .first()
                 .map(|row| row.pos.y + row.row.visuals.mesh_bounds.center().y)

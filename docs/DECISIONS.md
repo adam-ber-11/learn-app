@@ -125,7 +125,8 @@ with two local fixes, pulled in through `[patch.crates-io]`:
   bullet / hollow bullet on the row's geometric centre, which carries the
   font's descent space (inline-code chips stretch the row further), so
   every marker floated above the text it stood beside. The fork centres
-  them on the cap-height middle of the first line instead.
+  them on the middle of the line's ink band (x-height top → descender
+  bottom), probed with the body font — no magic offset.
 - **The code block's copy button carries a real glyph** — upstream paints
   the literals `"🗐"` / `"✔"`, in none of the bundled fonts (tofu); the
   fork draws `egui_phosphor`'s `COPY` / `CHECK`.

@@ -10,8 +10,10 @@ root (upstream has no release carrying them — 0.27.0 is the newest):
    (`allocate_exact_size(…, text_style_height)`); the row carries the font's
    descent space, which no glyph reaches, so every marker floated above the
    text it stands beside (worst next to inline-code chips, which stretch the
-   row further). `marker_center_y` places it on the cap-height middle of the
-   first line instead — the same optical line the row numbers use.
+   row further). `marker_center_y` places it on the middle of the line's
+   **ink band** instead — an x-height glyph plus a descender glyph probed
+   through the body font, so the marker shares the centre the eye reads on
+   a line of text.
 2. **The code block's copy button carries a real glyph.** Upstream paints the
    literals `"🗐"` / `"✔"`, neither of which exists in the app's bundled font
    stack (the copy button rendered as a tofu box). The fork draws
