@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Phone layouts no longer clip** — the course cards (Courses + Read
+  tabs) wrap their title and chip rows inside the card and drop the
+  action buttons onto their own right-aligned row on narrow windows; the
+  Exercise picker's title wraps beside its checkbox (clicking the title
+  still toggles the course); settings rows stack the label above the
+  knobs below 560 pt; and the rename / merge / remove dialogs clamp to
+  the viewport instead of spilling off both edges. New phone render tests
+  pin the dialogs; narrow-window baselines rebaselined.
+- **Uploaded course files survive a refresh** — a course file whose name
+  carries `.toml` as a non-final segment (`exam-v3_1.toml.txt`, the
+  double extension phone downloads hand over) now loads on startup like
+  a plain `*.toml`; previously the web build restored the file after a
+  refresh but listed no course, and re-adding it collided on the name.
 - **The dead expand button no longer lingers in the compact layout** —
   the header's nav-column toggle now only appears at desktop widths:
   below 600 pt the bottom tab bar navigates regardless of the

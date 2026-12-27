@@ -135,6 +135,20 @@ desktop widths** — in the width-driven compact layout the bottom bar
 navigates unconditionally, so a hidden-column pref leaves no dead expand
 button.
 
+**2026-12-27 (phone screenshots):** the same vocabulary covers the
+*content* cards. The Courses / Read course-card headers and the picker's
+title row wrap inside their card (`horizontal_wrapped` + `badge_wrapped`;
+the picker title stays a separate label beside a bare checkbox so clicking
+the title still toggles the course), and the trailing action group uses
+`widgets::course_header`'s drop-down. Settings rows stack the label above
+the knobs below 560 pt (`knob_row`) instead of squeezing the hints into a
+sliver. The course-file dialogs clamp their windows to the viewport and
+hand the same budget to their bodies. And a course file whose name carries
+`.toml` as a non-final segment (`exam-v3_1.toml.txt` — the double
+extension phone downloads hand over) loads like `*.toml`: the web build
+restored such a file after a refresh but listed no course, and re-adding
+collided on the name.
+
 ### LaTeX rendering
 
 **`latex-rust`** (pure Rust, embedded STIX Two Math): `$…$` → parse + layout
