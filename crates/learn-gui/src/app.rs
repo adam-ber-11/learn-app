@@ -669,6 +669,15 @@ impl LearnApp {
         f(conn)
     }
 
+    /// The theme preference in force: the persisted `prefs` row, or the
+    /// default before the first read / on a broken database. `pub` as the
+    /// web build's seam — its storage layer mirrors the value into a
+    /// plain `localStorage` key so the pre-wasm entry dialog (index.html)
+    /// can paint itself with it.
+    pub fn theme_pref(&self) -> &str {
+        &self.theme_pref
+    }
+
     /// Is the banner sticky *right now*? The result toast is sticky only
     /// while a session is running (it is replaced by the next result); on
     /// the summary ("Practice complete") or the picker it is stale

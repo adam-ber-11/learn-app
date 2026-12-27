@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The web deploy opens with an entry dialog** — before the wasm starts,
+  the page shows what the app is, the pending wasm download size, a
+  Continue button and a "don't show this on future visits" toggle; the
+  app builds once Continue is pressed (or the dialog is skipped), and the
+  dialog paints with the theme selected in the app — the storage layer
+  mirrors the theme pref into localStorage, and "follow system" resolves
+  against the OS like the app's own resolver.
+
 ### Fixed
 
 - **The radio groups stack under their label again** — 0.2.2's end-of-line

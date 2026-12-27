@@ -6,7 +6,7 @@ Implementation state and planned direction. Status legend:
 Last updated: 2026-12-27 (v0.2.2 — the phone-layout follow-up fixes: the
 settings rows, course dialogs, exercise table, lesson rows and the
 nav-toggle cleanup; the `cargo fmt --check` gate in the definition of
-done). Release-by-release detail:
+done. Unreleased since: the web entry dialog). Release-by-release detail:
 [`CHANGELOG.md`](CHANGELOG.md); the archived milestone record:
 [`docs/HISTORY.md`](docs/HISTORY.md).
 
@@ -43,6 +43,9 @@ replaces the ease floor; queue policy (prerequisite gating, overdue-first,
 (`crates/learn-web`, Trunk) and deploys to GitHub Pages on `v*` tags —
 progress and uploaded courses persist in the browser (localStorage), and
 the file dialogs work in both worlds behind one API (`learn_gui::dialogs`).
+The deployed page opens with a themed pre-app entry dialog (what the app
+is, the pending wasm size, Continue, hide-on-future-visits) that the app
+waits on before starting.
 
 **Tests & lint**: `cargo test --workspace` (unit + integration + headless
 render baselines) green; clippy-clean by default **and**

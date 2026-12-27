@@ -11,6 +11,10 @@
     />
     <meta name="description" content="learn — guided study sessions: TOML courses, FSRS spaced repetition, adaptive exercise selection. Runs entirely in your browser." />
     <link data-trunk rel="icon" href="learn.png" />
+    <!-- The entry dialog's mark (index.html's `.entry-mark`) references
+         the icon by name — trunk copies it alongside the hashed favicon
+         copy so the plain `src` resolves. -->
+    <link data-trunk rel="copy-file" href="learn.png" data-trunk-target="learn.png" />
     <!-- The rust pipeline: `data-wasm-opt="z"` runs Binaryen's wasm-opt
          at the size-optimization level on `trunk build --release` (the
          tool version is pinned in Trunk.toml's [tools]). -->
@@ -22,8 +26,10 @@
             padding: 0;
             height: 100%;
             overflow: hidden;
-            /* Matches the app's light palette while the wasm loads. */
-            background: #f5f2ec;
+            /* The theme palette while the wasm loads — the entry dialog
+               paints the same variables (see below). `:root` carries the
+               Learn Light palette; the `data-theme` blocks carry the rest. */
+            background: var(--entry-bg, #f4f1ea);
         }
         html {
             /* `dvh` tracks the mobile browser's dynamic toolbars (the
@@ -46,10 +52,274 @@
             display: block;
             outline: none;
         }
+
+        /* -----------------------------------------------------------------
+           The entry dialog (#learn-entry) — the pre-app page shown while
+           the wasm downloads (main.rs starts only once the dialog's
+           Continue button resolves `learnEntryGate`, installed below).
+           Every color mirrors a learn-gui `theme.rs` palette token (the
+           learn-web test pins the match); the app's own fonts live inside
+           the wasm, so the dialog uses the system stack.
+           ----------------------------------------------------------------- */
+        :root {
+            color-scheme: light;
+            --entry-bg: #f4f1ea;          /* window_fill  */
+            --entry-card: #ffffff;        /* card_fill    */
+            --entry-border: #e3ded2;      /* card_border  */
+            --entry-text: #2a2620;        /* text         */
+            --entry-weak: #857d6e;        /* weak_text    */
+            --entry-accent: #0e7c6b;      /* accent       */
+            --entry-accent-hover: #0b6455; /* accent_hover */
+            --entry-on-accent: #ffffff;    /* on_accent   */
+            --entry-soft: #d9ede7;        /* accent_soft  */
+        }
+        html[data-theme="light"] {
+            color-scheme: light;
+            --entry-bg: #f4f1ea;
+            --entry-card: #ffffff;
+            --entry-border: #e3ded2;
+            --entry-text: #2a2620;
+            --entry-weak: #857d6e;
+            --entry-accent: #0e7c6b;
+            --entry-accent-hover: #0b6455;
+            --entry-on-accent: #ffffff;
+            --entry-soft: #d9ede7;
+        }
+        html[data-theme="dark"] {
+            color-scheme: dark;
+            --entry-bg: #1c1b19;
+            --entry-card: #2b2926;
+            --entry-border: #3c3833;
+            --entry-text: #ece7dd;
+            --entry-weak: #9c9484;
+            --entry-accent: #3bbfa6;
+            --entry-accent-hover: #55cfb8;
+            --entry-on-accent: #10221e;
+            --entry-soft: #1d3b34;
+        }
+        html[data-theme="paper"] {
+            color-scheme: light;
+            --entry-bg: #f0e9d8;
+            --entry-card: #fbf6ea;
+            --entry-border: #dfd4bc;
+            --entry-text: #3e3628;
+            --entry-weak: #8b7f66;
+            --entry-accent: #b0562f;
+            --entry-accent-hover: #9a4b28;
+            --entry-on-accent: #fff9f2;
+            --entry-soft: #eedcc8;
+        }
+        html[data-theme="contrast"] {
+            color-scheme: dark;
+            --entry-bg: #0b0b0b;
+            --entry-card: #181818;
+            --entry-border: #525252;
+            --entry-text: #ffffff;
+            --entry-weak: #cfcfcf;
+            --entry-accent: #ffd600;
+            --entry-accent-hover: #ffe24d;
+            --entry-on-accent: #171300;
+            --entry-soft: #3a3210;
+        }
+        html[data-theme="synthwave"] {
+            color-scheme: dark;
+            --entry-bg: #181030;
+            --entry-card: #291c4a;
+            --entry-border: #423066;
+            --entry-text: #eae4fa;
+            --entry-weak: #a396c4;
+            --entry-accent: #ff4fb4;
+            --entry-accent-hover: #ff7ac7;
+            --entry-on-accent: #1e0c28;
+            --entry-soft: #42183a;
+        }
+        html[data-theme="sakura"] {
+            color-scheme: light;
+            --entry-bg: #f8f0f3;
+            --entry-card: #fffafc;
+            --entry-border: #e9d5dd;
+            --entry-text: #422a38;
+            --entry-weak: #947886;
+            --entry-accent: #b2365e;
+            --entry-accent-hover: #96284c;
+            --entry-on-accent: #fff9fb;
+            --entry-soft: #f6d6e2;
+        }
+        html[data-theme="bubblegum"] {
+            color-scheme: light;
+            --entry-bg: #fddeea;
+            --entry-card: #fff2f7;
+            --entry-border: #f1bbd1;
+            --entry-text: #4a1436;
+            --entry-weak: #a36e8a;
+            --entry-accent: #c71563;
+            --entry-accent-hover: #a80a52;
+            --entry-on-accent: #ffffff;
+            --entry-soft: #ffcde1;
+        }
+        html[data-theme="arcade"] {
+            color-scheme: dark;
+            --entry-bg: #0a0c0a;
+            --entry-card: #161a16;
+            --entry-border: #303830;
+            --entry-text: #e4f0e4;
+            --entry-weak: #8c9e8c;
+            --entry-accent: #39ff78;
+            --entry-accent-hover: #78ffa0;
+            --entry-on-accent: #06180c;
+            --entry-soft: #10301c;
+        }
+        html[data-theme="deco"] {
+            color-scheme: dark;
+            --entry-bg: #141815;
+            --entry-card: #232924;
+            --entry-border: #3e463c;
+            --entry-text: #f0eada;
+            --entry-weak: #aaa894;
+            --entry-accent: #d4af58;
+            --entry-accent-hover: #e8c56e;
+            --entry-on-accent: #1e1a10;
+            --entry-soft: #3a341c;
+        }
+
+        #learn-entry {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: var(--entry-bg);
+            color: var(--entry-text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto,
+                "Helvetica Neue", Arial, sans-serif;
+            transition: opacity 0.25s ease;
+        }
+        /* The app took over the canvas — fade out, then leave the DOM
+           (main.rs calls `learnEntryFinish`). */
+        #learn-entry.gone {
+            opacity: 0;
+            pointer-events: none;
+        }
+        #learn-entry .entry-card {
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 440px;
+            background: var(--entry-card);
+            border: 1px solid var(--entry-border);
+            border-radius: 12px;
+            box-shadow: 0 3px 14px rgba(0, 0, 0, 0.2);
+            padding: 26px 26px 20px;
+        }
+        #learn-entry .entry-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        #learn-entry .entry-mark {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+        }
+        #learn-entry h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+        #learn-entry .entry-note {
+            margin: 0 0 12px;
+            font-size: 14.5px;
+            line-height: 1.5;
+        }
+        #learn-entry .entry-size {
+            margin: 0 0 18px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: var(--entry-soft);
+            font-size: 13px;
+            line-height: 1.45;
+        }
+        #learn-entry-continue {
+            display: block;
+            width: 100%;
+            padding: 10px 13px;
+            border: none;
+            border-radius: 8px;
+            background: var(--entry-accent);
+            color: var(--entry-on-accent);
+            font: inherit;
+            font-size: 14.5px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        #learn-entry-continue:hover:not(:disabled) {
+            background: var(--entry-accent-hover);
+        }
+        #learn-entry-continue:disabled {
+            opacity: 0.6;
+            cursor: default;
+        }
+        #learn-entry-continue:focus-visible {
+            outline: 2px solid var(--entry-accent);
+            outline-offset: 2px;
+        }
+        #learn-entry .entry-hide {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 14px;
+            font-size: 13px;
+            color: var(--entry-weak);
+            cursor: pointer;
+        }
+        #learn-entry .entry-hide input {
+            accent-color: var(--entry-accent);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #learn-entry {
+                transition: none;
+            }
+        }
     </style>
 </head>
 <body>
     <canvas id="learn_canvas" tabindex="0"></canvas>
+
+    <!-- The entry dialog: shown before the app starts; the script below
+         wires it to the wasm gate (`learnEntryGate` / `learnEntryFinish`). -->
+    <div
+        id="learn-entry"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="learn-entry-title"
+    >
+        <div class="entry-card">
+            <div class="entry-head">
+                <img class="entry-mark" src="learn.png" alt="" width="44" height="44" />
+                <h1 id="learn-entry-title">learn</h1>
+            </div>
+            <p class="entry-note">
+                <strong>learn</strong> guides you through study sessions —
+                TOML courses, FSRS spaced repetition and adaptive exercise
+                selection, running entirely in your browser. Your courses,
+                progress and settings are stored on this device only.
+            </p>
+            <p class="entry-size" id="learn-entry-size" hidden>
+                The app is <strong id="learn-entry-size-value"></strong>
+                of WebAssembly — downloaded on first load, served from the
+                browser's cache afterwards.
+            </p>
+            <button id="learn-entry-continue" type="button">Continue</button>
+            <label class="entry-hide">
+                <input type="checkbox" id="learn-entry-hide-toggle" />
+                Don't show this on future visits
+            </label>
+        </div>
+    </div>
+
     <script>
         // Debug aid: any load-time failure paints its stack on the page
         // (the headless render checks read them off a screenshot).
@@ -61,7 +331,8 @@
         let swapped = false;
         const fail = (text) => {
             const pre = document.createElement("pre");
-            pre.style.cssText = "position:fixed;inset:0;margin:0;padding:8px;font:12px monospace;white-space:pre-wrap";
+            pre.style.cssText =
+                "position:fixed;inset:0;margin:0;padding:8px;font:12px monospace;white-space:pre-wrap;z-index:30;background:var(--entry-bg)";
             pre.textContent = text;
             document.body.appendChild(pre);
         };
@@ -87,6 +358,132 @@
         window.addEventListener("unhandledrejection", (e) => {
             fail("rejection: " + String(e.reason?.stack ?? e.reason));
         });
+    </script>
+    <script>
+        // The entry dialog's wiring. Runs before the wasm (module scripts
+        // are deferred; this is a classic script): it paints the dialog
+        // with the app's theme, installs the start gate main.rs awaits
+        // (`learnEntryGate`), and exposes `learnEntryFinish` for the app
+        // to call once it takes over the canvas.
+        (() => {
+            // `learn_app.theme.v1` mirrors the app's persisted theme pref
+            // (learn-web's storage layer writes it); `learn_app.entry.v1`
+            // is this dialog's own "don't show again" flag.
+            const THEME_KEY = "learn_app.theme.v1";
+            const HIDE_KEY = "learn_app.entry.v1";
+            const NAMES = [
+                "light", "dark", "paper", "contrast", "synthwave",
+                "sakura", "bubblegum", "arcade", "deco",
+            ];
+            const read = (key) => {
+                try {
+                    return localStorage.getItem(key);
+                } catch {
+                    return null; // storage blocked (private mode, …)
+                }
+            };
+
+            // Paint with the theme the app last used. "system" (the
+            // default, and any unknown value) resolves against the OS —
+            // the same rule the app's own theme resolver follows.
+            const pref = read(THEME_KEY);
+            const theme = NAMES.includes(pref)
+                ? pref
+                : matchMedia("(prefers-color-scheme: dark)").matches
+                  ? "dark"
+                  : "light";
+            document.documentElement.dataset.theme = theme;
+
+            const overlay = document.getElementById("learn-entry");
+            const button = document.getElementById("learn-entry-continue");
+            const toggle = document.getElementById("learn-entry-hide-toggle");
+            const sizeLine = document.getElementById("learn-entry-size");
+            let shown = true;
+            let clicked = false;
+            let resolveGate;
+            window.learnEntryGate = new Promise((resolve) => {
+                resolveGate = resolve;
+            });
+            window.learnEntryFinish = () => {
+                if (!shown) return;
+                shown = false;
+                overlay.classList.add("gone");
+                setTimeout(() => {
+                    overlay.style.display = "none";
+                }, 280);
+            };
+
+            // Skipped visits: the user hid the dialog before, or this is
+            // the ?selftest=1 storage check (it paints its verdict, no
+            // app) — the gate resolves at once either way.
+            if (location.search.includes("selftest") || read(HIDE_KEY) === "1") {
+                shown = false;
+                overlay.style.display = "none";
+                resolveGate();
+                return;
+            }
+            button.addEventListener("click", () => {
+                if (clicked) return;
+                clicked = true;
+                if (toggle.checked) {
+                    try {
+                        localStorage.setItem(HIDE_KEY, "1");
+                    } catch {}
+                }
+                button.disabled = true;
+                button.textContent = "Loading…";
+                resolveGate();
+            });
+
+            // The pending wasm size: HEAD the bundle trunk preloads (the
+            // `link[rel=preload][as=fetch]` element, or the init call in
+            // the module script) and show its transfer size; the line
+            // stays hidden when the server says nothing.
+            const wasmUrl = (() => {
+                const link = document.querySelector(
+                    'link[rel="preload"][as="fetch"]',
+                );
+                if (link) return link.href;
+                for (const script of document.scripts) {
+                    if (script.type !== "module") continue;
+                    const m = /module_or_path:\s*['"]([^'"]+)['"]/.exec(
+                        script.textContent || "",
+                    );
+                    if (m) return new URL(m[1], location.href).href;
+                }
+                return null;
+            })();
+            if (wasmUrl) {
+                fetch(wasmUrl, { method: "HEAD" })
+                    .then(async (res) => {
+                        let len = res.headers.get("Content-Length");
+                        if (!len) {
+                            // A revalidating HEAD can come back as a bare
+                            // 304 with no size — ask once more past the
+                            // cache for the real transfer size.
+                            len = (
+                                await fetch(wasmUrl, {
+                                    method: "HEAD",
+                                    cache: "reload",
+                                })
+                            ).headers.get("Content-Length");
+                        }
+                        return len;
+                    })
+                    .then((len) => {
+                        const bytes = Number(len);
+                        if (!Number.isFinite(bytes) || bytes <= 0) return;
+                        document.getElementById(
+                            "learn-entry-size-value",
+                        ).textContent =
+                            bytes >= 1e6
+                                ? (bytes / 1e6).toFixed(1) + " MB"
+                                : Math.ceil(bytes / 1e3) + " kB";
+                        sizeLine.hidden = false;
+                    })
+                    .catch(() => {});
+            }
+        })();
     </script>
 </body>
 </html>

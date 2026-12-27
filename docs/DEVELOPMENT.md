@@ -43,6 +43,12 @@ locally, serve a directory holding `learn-app/` — a copy of `dist/`:
   cp -r dist/. /tmp/pages-test/learn-app/
   ```
 
+- The first visit shows the **entry dialog** (info note, the pending wasm
+  size, Continue, hide toggle) before the app starts; its palette follows
+  the app's theme pref (`learn_app.theme.v1`, mirrored by the storage
+  layer). `?selftest=1` skips it, and the toggle's `learn_app.entry.v1`
+  key hides it on later visits.
+
 ## Browser quirks when verifying
 
 - The in-app Chromium has **no WebGL** (blank canvas; page logic still

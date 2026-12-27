@@ -15,7 +15,9 @@
 //!   (WAL pages merge into the main file), exported via `rsqlite-vfs`'s
 //!   transfer API, and stored base64-encoded. Course files are stored
 //!   verbatim under `course::<file-name>` keys; removed files drop their
-//!   keys.
+//!   keys. The app's theme preference is mirrored into a plain key
+//!   ([`THEME_KEY`]) so the pre-wasm entry dialog (index.html) can paint
+//!   itself with it.
 //!
 //! Everything here is synchronous (`localStorage` + the VFS transfer), so
 //! the `pagehide` flush needs no async plumbing. A SHA-256 per stored item
@@ -40,6 +42,13 @@ const DB_KEY: &str = "learn_app.db.v1";
 /// `learn_app.course.<file-name>.v1` → the file's TOML text.
 const COURSE_PREFIX: &str = "learn_app.course.";
 const COURSE_SUFFIX: &str = ".v1";
+/// The app's theme preference, mirrored out of the database for the
+/// **entry dialog** (index.html): the dialog paints itself before any
+/// Rust runs, and a plain key is what its CSS can read — the database
+/// image is base64 SQLite, which the page cannot parse. [`persist_theme`]
+/// keeps the key in step with the `prefs` table; the page resolves
+/// `"system"` against the OS, like the app's own resolver.
+const THEME_KEY: &str = "learn_app.theme.v1";
 
 #[derive(Clone)]
 pub struct WebStorage {
@@ -133,6 +142,7 @@ impl WebStorage {
     pub fn persist(&mut self, app: &mut LearnApp) {
         self.persist_db(app);
         self.persist_courses();
+        self.persist_theme(app);
     }
 
     /// Checkpoint + export the live database image into storage.
@@ -211,6 +221,22 @@ impl WebStorage {
         }
     }
 
+    /// Mirror the app's theme preference into [`THEME_KEY`] so the entry
+    /// dialog (index.html, pre-wasm) can paint itself with the theme the
+    /// user last picked. Unchanged values are skipped through the same
+    /// hash map as the other items.
+    fn persist_theme(&mut self, app: &mut LearnApp) {
+        let pref = app.theme_pref();
+        let hash = sha256_hex(pref.as_bytes());
+        if self.hashes.get(THEME_KEY).is_some_and(|h| h == &hash) {
+            return; // unchanged since the last pass
+        }
+        if let Some(storage) = local_storage() {
+            let _ = storage.set_item(THEME_KEY, pref);
+            self.hashes.insert(THEME_KEY.into(), hash);
+        }
+    }
+
     /// Remove every stored key — the "Reset web data" button. (The hash
     /// map goes stale, but the button reloads the page right after.)
     pub fn clear(&self) {
@@ -275,6 +301,11 @@ impl WebStorage {
         let course_key = format!("{COURSE_PREFIX}selftest.toml{COURSE_SUFFIX}");
         if storage.get_item(&course_key).ok().flatten().is_none() {
             return Err("course key missing after persist".into());
+        }
+        // The entry dialog's theme mirror: the persisted pref must land in
+        // the plain key the page reads before any Rust runs.
+        if storage.get_item(THEME_KEY).ok().flatten().is_none() {
+            return Err("theme key missing after persist".into());
         }
 
         // 2. Wipe the emulated FS copy and materialize it back from the

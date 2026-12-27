@@ -209,6 +209,19 @@ hashed bundle, `index.html` reloads once past the cache on a resource error
 instead of blanking on the deleted assets. `wasm-opt -Oz` on release builds;
 ~11 MB wasm / ~5 MB gzip.
 
+**Entry dialog (2026-12-27):** the deployed page opens with a pre-app
+dialog — what the app is, the pending wasm download size (a HEAD of the
+bundle trunk preloads), a Continue button and a "don't show this on
+future visits" toggle (`learn_app.entry.v1`). `main.rs` builds the app
+only once the dialog's `learnEntryGate` promise resolves (Continue
+pressed, or the dialog skipped — the hide flag / `?selftest=1`), so the
+dialog never covers a running app; the wasm downloads while it is up.
+Its colors mirror the app's theme: the storage layer mirrors the theme
+pref into `learn_app.theme.v1` (a plain key the page can read before any
+Rust runs — the database image is base64 SQLite), `"system"` resolves
+against the OS like the app's own resolver, and a learn-web test pins the
+dialog's CSS tokens to `theme.rs`'s palettes.
+
 ### Render-test clock (2026-12-21)
 
 Render tests pin the wall clock (`LearnApp::test_clock` = 2026-12-20 12:00

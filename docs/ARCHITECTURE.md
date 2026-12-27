@@ -80,10 +80,13 @@ Rules:
  │       │                    #   dashboard, courses browser (+ add/merge/remove
  │       │                    #   dialogs), lesson reader (Read tab), history, settings
  │       └── render_tests.rs  # egui_kittest headless renders → tests/snapshots/*.png
- ├── crates/learn-web/        # the wasm entry (Trunk): `main.rs` (canvas +
- │   │                        #   WebRunner + persistence timer), `storage.rs`
- │   │                        #   (localStorage: DB image + course files),
- │   └── index.html + Trunk.toml + learn.png (favicon)
+  ├── crates/learn-web/       # the wasm entry (Trunk): `main.rs` (canvas +
+  │   │                       #   WebRunner + persistence timer + the entry
+  │   │                       #   dialog's start gate), `storage.rs`
+  │   │                       #   (localStorage: DB image + course files +
+  │   │                       #   the theme mirror), `index.html` (the
+  │   │                       #   pre-wasm entry dialog) + Trunk.toml
+  │   └── learn.png (favicon)
  ├── courses/                 # fixture courses (math/english/logic/theory/latex) + docs/ specs
  └── tests/                  # root-crate tests: cli_smoke, report_tests
      (core tests live in crates/learn-core/tests/: engine/grading/storage)
