@@ -121,8 +121,8 @@ pub struct Feedback<'a> {
     /// New due timestamp after this attempt.
     pub due: DateTime<Utc>,
     /// Human-readable correct answer for the kinds that have one
-    /// (choice / order / match / numeric / fill_blank); `None` for
-    /// `free_text` and `flashcard`.
+    /// (choice / order / match / numeric / fill_blank / free_text);
+    /// `None` for `flashcard`.
     pub correct_answer: Option<String>,
 }
 
@@ -1177,8 +1177,8 @@ pub fn stored_config(conn: &rusqlite::Connection) -> SchedulerConfig {
     cfg
 }
 
-/// Human-readable correct answer per kind; `None` for the kinds the user
-/// produces themselves (`free_text`, `flashcard`). Shared with the GUI's
+/// Human-readable correct answer per kind; `None` for `flashcard` (the
+/// back is revealed by its own Reveal button). Shared with the GUI's
 /// "Show answer" aid.
 pub fn correct_answer(exercise: &Exercise) -> Option<String> {
     match &exercise.kind {
@@ -1204,7 +1204,8 @@ pub fn correct_answer(exercise: &Exercise) -> Option<String> {
                 .collect::<Vec<_>>()
                 .join(", "),
         ),
-        ExerciseKind::FreeText { .. } | ExerciseKind::Flashcard { .. } => None,
+        ExerciseKind::FreeText { answers, .. } => Some(answers.join(" / ")),
+        ExerciseKind::Flashcard { .. } => None,
     }
 }
 

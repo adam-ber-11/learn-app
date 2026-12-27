@@ -11,6 +11,11 @@ All notable changes to this project are documented here. The format follows
 - **The header logo links home** — clicking the app icon or the "learn"
   wordmark switches to the Exercise screen (the app's landing page) from
   any tab; both carry a "Go to exercises" tooltip.
+- **Free-text exercises get the "Show answer" aid** — the reveal button
+  now works for `free_text` too: it shows the exercise's accepted
+  answer(s) without grading (flashcards keep their own Reveal button,
+  which reveals the back). The revealed answer renders wrapped, so a long
+  model answer no longer runs off a phone's card.
 - **The web deploy opens with an entry dialog** — before the wasm starts,
   the page shows what the app is, the pending wasm download size, a
   Continue button and a "don't show this on future visits" toggle; the

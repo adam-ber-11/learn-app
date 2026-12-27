@@ -1068,15 +1068,23 @@ impl LearnApp {
                     }
 
                     // Show-answer aid: reveals the canonical answer without
-                    // grading (kinds without one — free text, flashcards — skip
-                    // it; flashcards reveal through their own button).
+                    // grading (flashcards skip it — they reveal through
+                    // their own button; every other kind, free text
+                    // included, has a canonical answer to show).
                     let canonical = learn_core::engine::session::correct_answer(&ex.next.exercise);
                     if let Some(answer) = &canonical {
                         ui.add_space(8.0);
                         if ex.answer_revealed {
                             ui.horizontal(|ui| {
                                 ui.weak("answer:");
-                                ui.monospace(answer);
+                                // Wrapping: a free-text answer is prose, not
+                                // a chip — it must not run off a phone's card.
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(answer.clone()).monospace(),
+                                    )
+                                    .wrap(),
+                                );
                             });
                         } else if ui
                             .small_button(format!("{}  Show answer", egui_phosphor::regular::EYE))
