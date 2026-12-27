@@ -833,6 +833,38 @@ fn renders_stacked_markdown_and_the_theme_menu() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// `free_text`'s two input shapes (FORMAT.md §4): the default multi-line
+/// field (lg-004 — plain Enter types newlines, Ctrl/Cmd+Enter submits, and
+/// the submit row's key hint says so) and the author-chosen single-line
+/// field (en-006 — `multiline = false`, Enter submits like every other
+/// text kind).
+#[test]
+fn renders_free_text_single_and_multiline() {
+    one_harness_at_a_time!();
+    let courses_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
+    let load = |name: &str| {
+        learn_core::loader::load_file(&courses_root.join(name)).expect("fixture course")
+    };
+    let db = temp_db("free-text");
+    let app = app(vec![load("english.toml"), load("logic.toml")], db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    // en-006 (`multiline = false`): a single-line field, Enter submits.
+    harness.state_mut().review_exercise("english", "en-006");
+    snapshot(&mut harness, "exercise-free-text-single-line-light");
+
+    // lg-004: the default multi-line field — the submit row carries the
+    // command-modifier hint.
+    harness.state_mut().review_exercise("logic", "lg-004");
+    snapshot(&mut harness, "exercise-free-text-multi-line-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 /// Study picker: Enter while the practice-n field holds focus hands the
 /// keyboard to "Start practice" — the next Enter starts the practice
 /// session (it must not start the plain session behind the options card).

@@ -315,9 +315,17 @@ fn exercise_table(ex: &Exercise) -> toml::Table {
                 t.insert("answers".into(), toml::Value::Table(answers));
             }
         }
-        ExerciseKind::FreeText { answers, grading } => {
+        ExerciseKind::FreeText {
+            answers,
+            grading,
+            multiline,
+        } => {
             t.insert("kind".into(), toml::Value::String("free_text".into()));
             t.insert("answers".into(), string_array(answers));
+            // Omitted while it carries the format default (FORMAT.md §4).
+            if !*multiline {
+                t.insert("multiline".into(), toml::Value::Boolean(false));
+            }
             let mut g = toml::Table::new();
             g.insert("normalize".into(), toml::Value::Boolean(grading.normalize));
             g.insert(
@@ -571,6 +579,37 @@ mod tests {
             }
             other => panic!("expected fill_blank, got {other}"),
         }
+    }
+
+    /// `free_text`'s `multiline` flag (FORMAT.md §4): the default is
+    /// `true` — the shape every file written before the field existed
+    /// carries — `dump` omits it while default and writes it back when
+    /// not, so both shapes round-trip.
+    #[test]
+    fn free_text_multiline_parses_and_dump_round_trips() {
+        let course_with = |extra: &str| {
+            format!(
+                "[course]\nid = \"t\"\ntitle = \"t\"\n\
+                 [[exercise]]\nid = \"e1\"\nkind = \"free_text\"\nanswers = [\"x\"]\n{extra}\n"
+            )
+        };
+        let multiline_of = |course: &Course| match &course.exercises[0].kind {
+            ExerciseKind::FreeText { multiline, .. } => *multiline,
+            other => panic!("expected free_text, got {other}"),
+        };
+
+        // No field ⇒ the format default (multi-line), and the dump omits it.
+        let default = load_str(&PathBuf::from("t.toml"), &course_with("")).unwrap();
+        assert!(multiline_of(&default));
+        assert!(!dump(&default).contains("multiline"));
+
+        // Explicit single-line: parsed, written back, reloaded unchanged.
+        let single = load_str(&PathBuf::from("t.toml"), &course_with("multiline = false")).unwrap();
+        assert!(!multiline_of(&single));
+        let dumped = dump(&single);
+        assert!(dumped.contains("multiline = false"));
+        let reloaded = load_str(&PathBuf::from("t.toml"), &dumped).unwrap();
+        assert_eq!(reloaded.exercises, single.exercises);
     }
 
     #[test]

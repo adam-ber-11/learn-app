@@ -126,6 +126,7 @@ Go → went (an irregular verb).
 """
 answers = ["went"]
 grading = { normalize = true, case_sensitive = false, trim = true }
+multiline = false  # a one-word answer: a single-line field, Enter submits
 difficulty = 1
 
 # ---------------------------------------------------------------- true_false

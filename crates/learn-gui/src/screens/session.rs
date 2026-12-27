@@ -58,6 +58,16 @@ impl FeedbackView {
     }
 }
 
+/// The submit-key label of a multi-line free text: plain Enter types
+/// newlines there, so the submitting key is the command modifier — Cmd on
+/// macOS, Ctrl elsewhere (mirrors [`egui::Modifiers::command`], which the
+/// session's submit check reads). A single-line free text (`multiline =
+/// false`) submits on plain Enter like every other text kind.
+#[cfg(target_os = "macos")]
+const FREE_TEXT_SUBMIT_HINT: &str = "Cmd+Enter";
+#[cfg(not(target_os = "macos"))]
+const FREE_TEXT_SUBMIT_HINT: &str = "Ctrl+Enter";
+
 /// One exercise on screen: the engine's [`NextUp`] plus the per-kind widget
 /// state (only the fields the kind reads are ever touched).
 #[derive(Debug)]
@@ -907,6 +917,15 @@ impl LearnApp {
         ui.add_space(8.0);
 
         // ---- keyboard intents (captured, applied below).
+        // The `free_text` answer input's shape (FORMAT.md §4) — also drives
+        // the submit row's key hint below.
+        let free_text_multiline = matches!(
+            &ex.next.exercise.kind,
+            ExerciseKind::FreeText {
+                multiline: true,
+                ..
+            }
+        );
         let mut want = Want::default();
         {
             let kind = &ex.next.exercise.kind;
@@ -920,15 +939,14 @@ impl LearnApp {
             let hints_left = ex.hints_used < ex.next.exercise.hints.len();
             ui.input(|i| {
                 let press = |k: egui::Key| i.key_pressed(k);
-                if press(egui::Key::Enter) && !matches!(kind, ExerciseKind::FreeText { .. }) {
+                if press(egui::Key::Enter) && !free_text_multiline {
                     want.submit = true;
                 }
-                // Free text types newlines on plain Enter; Ctrl/Cmd+Enter
-                // submits (fast cycle — keeps hands off the mouse).
-                if press(egui::Key::Enter)
-                    && matches!(kind, ExerciseKind::FreeText { .. })
-                    && i.modifiers.command
-                {
+                // A multi-line free text types newlines on plain Enter;
+                // Ctrl/Cmd+Enter submits (fast cycle — keeps hands off the
+                // mouse). A single-line one (`multiline = false`) submits on
+                // plain Enter via the branch above.
+                if press(egui::Key::Enter) && free_text_multiline && i.modifiers.command {
                     want.submit = true;
                 }
                 if press(egui::Key::Space) && !flashcard && !text_kind {
@@ -1119,7 +1137,14 @@ impl LearnApp {
                 submit |=
                     widgets::primary_button(ui, &p, "Submit", vec2(150.0, 32.0), answer.is_some());
                 ui.add_space(6.0);
-                ui.weak("Enter");
+                // The submitting key: plain Enter everywhere except a
+                // multi-line free text — Enter types newlines there, the
+                // command modifier submits.
+                ui.weak(if free_text_multiline {
+                    FREE_TEXT_SUBMIT_HINT
+                } else {
+                    "Enter"
+                });
             });
         } else if let Some(answer) = &answer {
             return self.submit_exercise(ex, answer);

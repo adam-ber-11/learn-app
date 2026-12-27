@@ -130,10 +130,17 @@ no prerequisites.
 | `true_false` | `answer: bool` | exact |
 | `numeric` | `answer: float`; `tolerance` **or** `tolerance_pct` (not both); `unit` optional | `\|a−b\| ≤ tolerance` or `\|a−b\|/answer ≤ pct/100` |
 | `fill_blank` | `prompt` with `{{blank}}` (single) or `{{blank1}} {{blank2}}…` (multi); `answers` = `[str]` (single blank) or `{ blankN = [str] }` (multi) | per-slot, see §5 |
-| `free_text` | `answers: [str]`; optional `grading = { normalize, case_sensitive, trim }` (defaults `true,false,true`) | see §5 |
+| `free_text` | `answers: [str]`; optional `grading = { normalize, case_sensitive, trim }` (defaults `true,false,true`); optional `multiline` (default `true`) | see §5 |
 | `order` | `items: [str]` (shuffled for display), `answer: [str]` | `answer` must be a permutation of `items`; perfect = correct, partial → FSRS "hard" |
 | `match` | `pairs: [{ left, right }]` (display shows shuffled `left`s) | per-pair correct fraction; ≥ ½ → "hard", all → correct |
 | `flashcard` | `front`, `back` (no `prompt`) | self-graded: `again/hard/good/easy` maps directly to FSRS |
+
+`free_text`'s optional `multiline` picks the answer input's *shape* — a UI
+concern; grading is identical either way (normalization collapses newline
+runs, §5). `true` (the default, and the shape every file written before the
+field existed carries) renders a **multi-line** field: plain Enter types
+newlines and Ctrl/Cmd+Enter submits. `false` renders a **single-line**
+field: Enter submits directly, like every other text kind.
 
 ## 5. Text grading rules (deterministic)
 

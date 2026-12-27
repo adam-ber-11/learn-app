@@ -168,6 +168,15 @@ pub struct ExerciseSpec {
     #[serde(default)]
     pub grading: Option<GradingOptions>,
 
+    // free_text
+    /// `free_text` answer input shape (FORMAT.md §4): `true` (the default)
+    /// renders a multi-line field — plain Enter types newlines, the UI
+    /// submits on Ctrl/Cmd+Enter; `false` renders a single-line field
+    /// whose Enter submits directly. Only read for `free_text`; ignored
+    /// on other kinds (the flat-spec convention).
+    #[serde(default = "default_yes")]
+    pub multiline: bool,
+
     // order
     #[serde(default)]
     pub items: Vec<String>,
@@ -235,6 +244,14 @@ impl Default for GradingOptions {
 
 fn default_yes() -> bool {
     true
+}
+
+/// `skip_serializing_if` predicate for [`ExerciseKind::FreeText`]'s
+/// `multiline`: the field stays out of the canonical serialization (and
+/// therefore the content hash) while it carries the format default, so
+/// course files written before the field existed hash exactly as before.
+fn multiline_is_default(multiline: &bool) -> bool {
+    *multiline
 }
 
 /// One slot of a `fill_blank` exercise: its placeholder name in the prompt
@@ -331,6 +348,13 @@ pub enum ExerciseKind {
     FreeText {
         answers: Vec<String>,
         grading: GradingOptions,
+        /// Answer input shape (FORMAT.md §4): `true` (the default, and every
+        /// file written before the field existed) — a multi-line field whose
+        /// plain Enter types newlines; `false` — a single-line field whose
+        /// Enter submits. Omitted from the canonical serialization while it
+        /// carries the default, so pre-`multiline` content hashes the same.
+        #[serde(skip_serializing_if = "multiline_is_default")]
+        multiline: bool,
     },
     Order {
         /// Canonical (correct) order.
@@ -452,6 +476,7 @@ impl ExerciseSpec {
                 ExerciseKind::FreeText {
                     answers,
                     grading: self.grading.unwrap_or_default(),
+                    multiline: self.multiline,
                 }
             }
             "order" => {

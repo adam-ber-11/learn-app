@@ -66,7 +66,7 @@ from this course), `tags`.
 | `true_false` | `answer = bool` | exact |
 | `numeric` | `answer = float`, `tolerance` **xor** `tolerance_pct`, `unit` optional | absolute or relative tolerance |
 | `fill_blank` | `prompt` with `{{blank}}` / `{{blank1}}…`, `answers` | per-slot, see below |
-| `free_text` | `answers = [str]`, optional `grading` | regex-first, then normalized literal |
+| `free_text` | `answers = [str]`, optional `grading`, optional `multiline` | regex-first, then normalized literal |
 | `order` | `items = [str]`, `answer = [str]` | `answer` is a permutation of `items`; partial credit |
 | `match` | `pairs = [{ left = str, right = str }]` | per-pair fraction; partial credit |
 | `flashcard` | `front`, `back` (no `prompt`) | self-graded again/hard/good/easy |
@@ -94,6 +94,10 @@ Per-kind notes — these decide whether the exercise grades *fairly*:
   form, long form, common misspellings you want to forgive). Set
   `grading = { normalize = true, case_sensitive = false, trim = true }`
   explicitly when you want non-defaults (e.g. case matters for codes).
+  Add `multiline = false` when the expected answer is a one-liner (a term,
+  a name): the app then renders a single-line field and Enter submits —
+  the default multi-line field needs Ctrl/Cmd+Enter. Grading is the same
+  either way.
 - **order**: `items` are the pieces; `answer` is *one correct ordering* of
   exactly those pieces (a permutation — same multiset). Items must be
   distinct. The UI shuffles for display.

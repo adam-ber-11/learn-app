@@ -68,6 +68,7 @@ fn dispatcher_routes_every_kind_to_a_correct_grade() {
             ExerciseKind::FreeText {
                 answers: vec!["the domain".into()],
                 grading: GradingOptions::default(),
+                multiline: true,
             },
             UserAnswer::Texts(vec!["The  DOMAIN".into()]),
             Grade::Correct,
@@ -203,6 +204,7 @@ fn per_kind_graders_are_directly_usable() {
     let ex = exercise(ExerciseKind::FreeText {
         answers: vec!["ok".into()],
         grading: GradingOptions::default(),
+        multiline: true,
     });
     assert_eq!(
         TextGrader.grade(&ex, &UserAnswer::Texts(vec!["ok".into()])),

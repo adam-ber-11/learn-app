@@ -46,7 +46,9 @@ impl Grader for TextGrader {
                 });
                 if all_ok { Grade::Correct } else { Grade::Wrong }
             }
-            ExerciseKind::FreeText { answers, grading } => {
+            ExerciseKind::FreeText {
+                answers, grading, ..
+            } => {
                 let Some(given) = entries.first() else {
                     return Grade::Wrong;
                 };
@@ -109,6 +111,7 @@ mod tests {
         exercise(ExerciseKind::FreeText {
             answers: answers.into_iter().map(str::to_string).collect(),
             grading,
+            multiline: true,
         })
     }
 

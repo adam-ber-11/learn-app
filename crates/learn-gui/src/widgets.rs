@@ -409,7 +409,9 @@ pub fn exercise_widgets(
         }
         ExerciseKind::Numeric { unit, .. } => numeric_widget(ui, unit, inputs, focus_pending),
         ExerciseKind::FillBlank { slots } => fill_blank_widget(ui, slots, inputs, focus_pending),
-        ExerciseKind::FreeText { .. } => free_text_widget(ui, inputs, focus_pending),
+        ExerciseKind::FreeText { multiline, .. } => {
+            free_text_widget(ui, inputs, focus_pending, *multiline)
+        }
         ExerciseKind::Order { items, .. } => order_widget(ui, items, inputs),
         ExerciseKind::Match { pairs } => match_widget(ui, pairs, display, inputs),
         ExerciseKind::Flashcard { front, back } => {
@@ -532,16 +534,32 @@ fn fill_blank_widget(
     }
 }
 
-/// `free_text`: a multiline field. Takes keyboard focus once when
-/// `focus_pending` (fast cycle); Ctrl/Cmd+Enter submits (plain Enter types
-/// newlines).
-fn free_text_widget(ui: &mut egui::Ui, inputs: &mut AnswerInputs, focus_pending: &mut bool) {
-    let resp = ui.add(
-        egui::TextEdit::multiline(&mut inputs.free_text)
-            .hint_text("Your answer")
-            .desired_rows(4)
-            .desired_width(f32::INFINITY),
-    );
+/// `free_text`: the author-chosen input shape (FORMAT.md §4).
+/// `multiline = true` (the default) renders a multi-line field — plain
+/// Enter types newlines, Ctrl/Cmd+Enter submits (wired by the session
+/// screen). `multiline = false` renders a single-line field — plain Enter
+/// submits, like every other text kind. Takes keyboard focus once when
+/// `focus_pending` (fast cycle).
+fn free_text_widget(
+    ui: &mut egui::Ui,
+    inputs: &mut AnswerInputs,
+    focus_pending: &mut bool,
+    multiline: bool,
+) {
+    let resp = if multiline {
+        ui.add(
+            egui::TextEdit::multiline(&mut inputs.free_text)
+                .hint_text("Your answer")
+                .desired_rows(4)
+                .desired_width(f32::INFINITY),
+        )
+    } else {
+        ui.add(
+            egui::TextEdit::singleline(&mut inputs.free_text)
+                .hint_text("Your answer")
+                .desired_width(f32::INFINITY),
+        )
+    };
     if *focus_pending {
         resp.request_focus();
         *focus_pending = false;

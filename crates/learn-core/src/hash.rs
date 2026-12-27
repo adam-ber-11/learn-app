@@ -116,6 +116,44 @@ mod tests {
         );
     }
 
+    /// `FreeText::multiline` stays out of the canonical serialization
+    /// while it carries the format default, so content predating the
+    /// field hashes exactly as before; switching the shape is a content
+    /// change the hash does see.
+    #[test]
+    fn free_text_multiline_default_is_hash_invisible() {
+        use crate::model::course::GradingOptions;
+        let free_text = |multiline: bool| Exercise {
+            id: "e".into(),
+            kind: ExerciseKind::FreeText {
+                answers: vec!["a".into()],
+                grading: GradingOptions::default(),
+                multiline,
+            },
+            prompt: Some("q".into()),
+            explanation: None,
+            hints: vec![],
+            difficulty: 1,
+            prerequisites: vec![],
+            tags: vec![],
+        };
+        let canonical = |ex: &Exercise| toml::to_string(ex).expect("serializes");
+
+        let multi = free_text(true);
+        let single = free_text(false);
+        assert!(
+            !canonical(&multi).contains("multiline"),
+            "the default is omitted: {}",
+            canonical(&multi)
+        );
+        assert!(
+            canonical(&single).contains("multiline = false"),
+            "the non-default shape is hashed: {}",
+            canonical(&single)
+        );
+        assert_ne!(content_hash(&multi), content_hash(&single));
+    }
+
     #[test]
     fn course_hash_is_file_order_independent() {
         let mut a = exercise(1);

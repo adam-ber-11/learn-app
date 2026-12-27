@@ -110,9 +110,10 @@ rather than timed out, so the page never shifts mid-exercise) /
 `skip_without_explanation` (the feedback card stays when the exercise has an
 explanation) / `show` (always); *submit single-choice on pick* =
 `clicks_and_keys` (default) / `keys_only` / `off`; *auto-focus* = the answer
-field takes keyboard focus when an exercise appears (free text submits on
-Ctrl/Cmd+Enter). Wrong / near-miss / partial always get the full feedback
-screen. Engine untouched — the GUI phase machine drives it.
+field takes keyboard focus when an exercise appears (multi-line free text
+submits on Ctrl/Cmd+Enter; a `multiline = false` exercise's single-line
+field submits on plain Enter). Wrong / near-miss / partial always get the
+full feedback screen. Engine untouched — the GUI phase machine drives it.
 
 ### Compact layout (2026-12-26)
 

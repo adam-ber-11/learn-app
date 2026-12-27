@@ -309,6 +309,7 @@ mod tests {
                 &exercise(ExerciseKind::FreeText {
                     answers: vec!["essay".into()],
                     grading: Default::default(),
+                    multiline: true,
                 }),
                 &d,
                 &inputs

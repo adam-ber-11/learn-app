@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Free-text exercises pick single- or multi-line answers** — course
+  authors can set `multiline = false` on a `free_text` exercise: the app
+  renders a single-line answer field and Enter submits it, instead of the
+  multi-line field's Ctrl/Cmd+Enter. Omitting the field keeps the
+  multi-line shape every existing course already has (backward-compatible
+  on disk *and* in the content hash), and the Submit row's key hint
+  follows the exercise's shape.
 - **The header logo links home** — clicking the app icon or the "learn"
   wordmark switches to the Exercise screen (the app's landing page) from
   any tab; both carry a "Go to exercises" tooltip.
