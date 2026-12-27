@@ -1436,6 +1436,43 @@ fn renders_the_courses_table_in_a_phone_window() {
         "the review button overlaps the due date on a phone: {button:?} vs {due:?}"
     );
 
+    // Scroll the table sideways to its end: the content is wider than
+    // the viewport, so the review button must become fully reachable
+    // (the floor width guarantees the grid never squeezes the button
+    // into its neighbours at any window size).
+    // Hover the table's own header row so the wheel chains to its
+    // horizontal scroll area (not the outer list's).
+    let anchor = harness
+        .query_all_by_label_contains("Status")
+        .next()
+        .expect("the Status header")
+        .rect()
+        .center();
+    // Wheel the table sideways to its end (the touch drag pans it on a
+    // real phone; the test input has no touch screen).
+    // Negative x reveals the right edge (the history table's test
+    // scrolls the same way).
+    for _ in 0..4 {
+        harness.hover_at(anchor);
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(-240.0, 0.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    let button = harness
+        .query_all_by_label_contains("review")
+        .next()
+        .expect("a review button")
+        .rect();
+    assert!(
+        button.min.x >= 0.0 && button.max.x <= 391.0,
+        "the review button is not fully reachable by scrolling: {button:?}"
+    );
+
     // A read lesson on a phone: the read date joins the meta row under
     // the title (the badge stays inline) instead of offsetting it.
     let course = &courses[0];
@@ -1443,6 +1480,47 @@ fn renders_the_courses_table_in_a_phone_window() {
     harness.state_mut().set_lesson_read(&course.meta.id, &lesson.id, true);
     harness.step();
     snapshot(&mut harness, "phone-courses-lesson-read-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// A mid-size window (desktop nav column + a ~480pt centre panel): the
+/// grid's floor width must cover the table's *natural* width there too —
+/// a floor below it still squeezes the right-aligned review button onto
+/// the Recent strip (the overlap the phone screenshot showed).
+#[test]
+fn renders_the_courses_table_in_a_mid_size_window() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("mid-table");
+    seed(&courses, &db);
+    let app = app(courses.clone(), db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(680.0, 600.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness.state_mut().expanded_courses = vec![courses[0].meta.id.clone()];
+    harness.step();
+    snapshot(&mut harness, "courses-table-mid-light");
+
+    let button = harness
+        .query_all_by_label_contains("review")
+        .next()
+        .expect("a review button")
+        .rect();
+    let recent = harness
+        .query_all_by_label_contains("Recent")
+        .next()
+        .expect("the Recent header")
+        .rect();
+    assert!(
+        !button.intersects(recent),
+        "the review button overlaps the Recent column: {button:?} vs {recent:?}"
+    );
 
     learn_core::fs::remove_file(&db).ok();
 }

@@ -626,14 +626,17 @@ const MAX_TABLE_HEIGHT: f32 = 8.0 * 48.0;
 const HEADER_H: f32 = 32.0;
 const ROW_H: f32 = 48.0;
 
-/// The exercise table's floor width: the seven columns' comfortable
-/// minimums (row-edge spacer, exercise id, status badge, due date,
-/// interval, attempt strip, review button) plus the grid spacing. The
-/// grid squeezes its columns into whatever width it is given, so without
-/// the floor a phone window overlaps the right-aligned review button
-/// onto the interval cell; with it the vertical scroll area scrolls
-/// **sideways** instead (`.hscroll(true)` above).
-const MIN_TABLE_WIDTH: f32 = 460.0;
+/// The exercise table's natural width, in points: the seven columns at
+/// their comfortable widths (row-edge spacer, exercise id, status badge,
+/// due date, interval, attempt strip, review button) plus the grid
+/// spacing — measured ~611pt with the fixture tables. The grid **squeezes**
+/// its columns into whatever width it is given (down to `min_col_width`),
+/// which on a narrow window overlaps the right-aligned review button onto
+/// the Recent strip; handing the grid this width as a floor instead makes
+/// the enclosing scroll area scroll **sideways** (`.hscroll(true)`) — the
+/// floor has to reach the grid itself, since the scroll area's own
+/// `min_scrolled_width` never propagates into it.
+const NATURAL_TABLE_WIDTH: f32 = 620.0;
 
 /// The per-exercise progress table of one expanded course.
 fn exercise_table(
@@ -655,10 +658,15 @@ fn exercise_table(
             .id_salt(format!("ex-scroll-{}", info.id))
             .auto_shrink([false, true])
             .min_scrolled_height(content_h)
-            .min_scrolled_width(MIN_TABLE_WIDTH)
             .max_height(MAX_TABLE_HEIGHT)
             .hscroll(true)
             .show(ui, |ui| {
+                // The grid measures against the width handed to it, so
+                // floor *it* at the table's natural width: narrow windows
+                // then scroll the table sideways instead of squeezing the
+                // review button onto the Recent strip. Wide windows are
+                // unaffected (`available_width()` wins there).
+                ui.set_width(ui.available_width().max(NATURAL_TABLE_WIDTH));
                 egui::Grid::new(format!("ex-table-{}", info.id))
                     .num_columns(7) // 5 data columns + the action column + the leading row-edge spacer
                     .spacing(widgets::TABLE_SPACING)
