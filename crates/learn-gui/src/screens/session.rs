@@ -1179,18 +1179,31 @@ impl LearnApp {
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             ui.weak("correct answer:");
-                            ui.monospace(answer);
+                            // Wrapping: a long answer (a free-text model
+                            // answer, a match board) must not run past the
+                            // card edge on a phone.
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(answer.clone()).monospace())
+                                    .wrap(),
+                            );
                         });
                     }
                     ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.weak(format!(
-                            "{}  next review {} — due {}",
-                            egui_phosphor::regular::TIMER,
-                            format_interval(fb.interval_days),
-                            fb.due
-                        ));
-                    });
+                    // Wrapping for the same reason: the review-deadline
+                    // line ("next review in … — due …") overflowed a
+                    // phone's feedback card.
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{}  next review {} — due {}",
+                                egui_phosphor::regular::TIMER,
+                                format_interval(fb.interval_days),
+                                fb.due
+                            ))
+                            .weak(),
+                        )
+                        .wrap(),
+                    );
                 });
             });
         ui.add_space(8.0);

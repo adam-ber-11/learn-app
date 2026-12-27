@@ -39,6 +39,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **The feedback card's long lines wrap on phones** — the "next review
+  in … — due …" line and the correct-answer line laid out at their
+  natural width and ran past a phone's card edge (the review date got
+  cropped); both now wrap inside the card. The feedback baseline is
+  rebaselined.
 - **The radio groups stack under their label again** — 0.2.2's end-of-line
   knob placement stair-stepped the radio groups on narrow windows (each
   option wrapped onto its own right-aligned line, the group clipped at
