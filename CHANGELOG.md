@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Settings, the courses table and lesson rows no longer squeeze on
+  phones** — a settings knob sits at the end of the label's line with the
+  hint text on its own line below; the exercise table scrolls sideways
+  (a floor width) instead of overlapping its review button onto the
+  interval cell; and a read lesson's date moves under the title on narrow
+  windows instead of offsetting it.
 - **Phone layouts no longer clip** — the course cards (Courses + Read
   tabs) wrap their title and chip rows inside the card and drop the
   action buttons onto their own right-aligned row on narrow windows; the
