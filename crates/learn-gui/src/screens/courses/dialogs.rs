@@ -80,14 +80,22 @@ const MERGE_STRATEGIES: [(&str, MergeStrategy, &str); 3] = [
 /// The shared modal scaffold: a non-collapsible, non-resizable window
 /// centred on screen. The three course-file dialogs differ only in their
 /// bodies.
+///
+/// On a phone the desired width/height can exceed the viewport — the
+/// window then clamps to it (instead of spilling off both edges) and the
+/// body receives the same budget to clamp its own fixed widths (entry
+/// boxes, `set_width`) and heights (the merge list) to.
 fn dialog_window(
     ctx: &egui::Context,
     title: &str,
     w: f32,
     h: f32,
-    body: impl FnOnce(&mut egui::Ui),
+    body: impl FnOnce(&mut egui::Ui, f32, f32),
 ) {
     let screen = ctx.viewport_rect();
+    let max_w = (screen.width() - 16.0).max(200.0);
+    let max_h = (screen.height() - 16.0).max(160.0);
+    let w = w.min(max_w);
     let pos = egui::pos2(
         (screen.center().x - w / 2.0).max(8.0),
         (screen.center().y - h / 2.0).max(8.0),
@@ -96,7 +104,7 @@ fn dialog_window(
         .collapsible(false)
         .resizable(false)
         .default_pos(pos)
-        .show(ctx, |ui| body(ui));
+        .show(ctx, |ui| body(ui, max_w, max_h));
 }
 
 impl LearnApp {
@@ -116,8 +124,8 @@ impl LearnApp {
         let mut overwrite = false;
         let mut cancel = false;
 
-        dialog_window(ctx, "File name already taken", 260.0, 170.0, |ui| {
-            ui.set_width(500.0);
+        dialog_window(ctx, "File name already taken", 260.0, 170.0, |ui: &mut egui::Ui, max_w: f32, _max_h: f32| {
+            ui.set_width(500.0f32.min(max_w));
             ui.add(
                 egui::Label::new(
                     RichText::new(format!(
@@ -133,7 +141,7 @@ impl LearnApp {
             ui.add(
                 egui::TextEdit::singleline(&mut d.target)
                     .hint_text("file name")
-                    .desired_width(360.0),
+                    .desired_width((max_w - 40.0).clamp(160.0, 360.0)),
             );
             // Live validity check — also drives the Add button's state.
             let trimmed = d.target.trim().to_string();
@@ -263,8 +271,8 @@ impl LearnApp {
         let mut do_replace = false;
         let mut cancel = false;
 
-        dialog_window(ctx, "Merge courses", 310.0, 210.0, |ui| {
-            ui.set_width(600.0);
+        dialog_window(ctx, "Merge courses", 310.0, 210.0, |ui: &mut egui::Ui, max_w: f32, max_h: f32| {
+            ui.set_width(600.0f32.min(max_w));
             ui.add(
                 egui::Label::new(theme::message_with_code(
                     &format!(
@@ -285,7 +293,11 @@ impl LearnApp {
                     "No colliding ids — the merge would add {added} exercise(s)/lesson(s)."
                 ));
             } else {
-                ui.horizontal(|ui| {
+                // Wrapped like the rows below: a non-wrapping row here
+                // would inflate the scroll content's width on a phone and
+                // push the per-collision radios' wrap point past the
+                // viewport (clipping them at the screen edge).
+                ui.horizontal_wrapped(|ui| {
                     ui.label(
                         RichText::new(format!("{} colliding id(s):", conflicts.len()))
                             .strong()
@@ -304,14 +316,19 @@ impl LearnApp {
                     }
                 });
                 ui.add_space(4.0);
+                // The list yields height to the dialog's fixed chrome on
+                // short (landscape-phone) viewports instead of spilling
+                // past the window edge.
                 egui::ScrollArea::vertical()
-                    .max_height(220.0)
+                    .max_height((max_h - 260.0).clamp(80.0, 220.0))
                     .show(ui, |ui| {
                         // Keep the rows clear of the floating vertical
                         // scrollbar at the area's right edge.
                         ui.set_width((ui.available_width() - 14.0).max(80.0));
                         for (id, kind) in &conflicts {
-                            ui.horizontal(|ui| {
+                            // Wrapped: a phone-width dialog folds the
+                            // per-collision radios onto more lines.
+                            ui.horizontal_wrapped(|ui| {
                                 ui.monospace(id);
                                 ui.weak(format!("({kind})"));
                                 ui.add_space(10.0);
@@ -405,8 +422,8 @@ impl LearnApp {
         let mut do_remove = false;
         let mut cancel = false;
 
-        dialog_window(ctx, "Remove course", 250.0, 160.0, |ui| {
-            ui.set_width(480.0);
+        dialog_window(ctx, "Remove course", 250.0, 160.0, |ui: &mut egui::Ui, max_w: f32, _max_h: f32| {
+            ui.set_width(480.0f32.min(max_w));
             let what = match (&title, &file_name) {
                 (Some(t), Some(f)) => format!("“{t}” and its file `{f}`"),
                 (Some(t), None) => format!("“{t}”"),

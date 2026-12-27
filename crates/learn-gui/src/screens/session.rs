@@ -581,7 +581,7 @@ impl LearnApp {
                             && ui
                                 .interact(
                                     rect,
-                                    egui::Id::new(("picker-title", i)),
+                                    egui::Id::unique(("picker-title", i)),
                                     egui::Sense::click(),
                                 )
                                 .clicked()

@@ -1332,6 +1332,68 @@ fn renders_the_add_remove_dialogs() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// The management dialogs clamp to the viewport on a phone: the rename
+/// dialog (a fixed 500pt body used to spill off both edges of a 390pt
+/// screen) and the merge preview stay inside the screen, their lists
+/// folding / scrolling instead of clipping.
+#[test]
+fn renders_the_dialogs_on_a_phone() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("phone-dialogs");
+    seed(&courses, &db);
+    let app = app(courses.clone(), db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(390.0, 784.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+
+    let external = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses/english.toml");
+    harness.state_mut().rename_dialog = Some(RenameDialog {
+        picked: external.clone(),
+        target: "english-2.toml".into(),
+    });
+    harness.step();
+    snapshot(&mut harness, "phone-rename-dialog-light");
+    let title = harness.get_by_label_contains("already exists").rect();
+    assert!(
+        title.min.x >= 0.0 && title.max.x <= 391.0,
+        "the rename dialog spills off the phone screen: {title:?}"
+    );
+    let add = harness.get_by_label("Add").rect();
+    assert!(
+        add.max.x <= 391.0 && add.min.y >= 0.0 && add.max.y <= 785.0,
+        "the rename dialog's Add button leaves the viewport: {add:?}"
+    );
+    snapshot(&mut harness, "phone-rename-dialog-light");
+
+    // Merge preview: every english id collides — the per-collision list
+    // scrolls inside the dialog instead of widening it.
+    let incoming = courses[1].clone();
+    harness.state_mut().rename_dialog = None;
+    harness.state_mut().merge_dialog = Some(MergeDialog {
+        picked: external,
+        course: incoming,
+        target_id: "english".into(),
+        strategies: std::collections::HashMap::new(),
+        error: None,
+    });
+    harness.step();
+    snapshot(&mut harness, "phone-merge-dialog-light");
+    let title = harness.get_by_label_contains("colliding").rect();
+    assert!(
+        title.min.x >= 0.0 && title.max.x <= 391.0,
+        "the merge dialog spills off the phone screen: {title:?}"
+    );
+    snapshot(&mut harness, "phone-merge-dialog-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 /// The exercise picker's lessons-only edge case: the card shows its lesson
 /// count + unread badge (no Read button any more — reading lives in the
 /// Read tab) and its meta row starts at the same x as a mixed card's.
