@@ -1081,6 +1081,19 @@ fn renders_the_export_banner_with_a_code_span() {
 
     snapshot(&mut harness, "settings-export-banner-light");
 
+    // The wrap regression: at phone width the message used to lay out at
+    // its natural width and run past the window edge (clipping the code
+    // chip); the label wraps in the space beside the icon instead. The
+    // longer path is the phone screenshot's actual message — the short
+    // one fits on one line at 390 pt and would pin nothing.
+    harness.state_mut().set_message(
+        true,
+        "Exported snapshot to `scratch/snapshot.json`.".to_string(),
+    );
+    harness.set_size(egui::vec2(360.0, 784.0));
+    harness.step();
+    snapshot(&mut harness, "settings-export-banner-phone-light");
+
     learn_core::fs::remove_file(&db).ok();
 }
 

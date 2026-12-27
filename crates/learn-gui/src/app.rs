@@ -750,12 +750,19 @@ impl LearnApp {
                             egui_phosphor::regular::WARNING
                         }),
                     );
-                    ui.label(theme::message_with_code(
-                        &text,
-                        &p,
-                        ui.style(),
-                        ui.text_valign(),
-                    ));
+                    // Wrapping: a long message (an export path, a reset
+                    // count) used to lay out at its natural width and run
+                    // past the window edge on a phone; the label now wraps
+                    // in the space beside the icon instead.
+                    ui.add(
+                        egui::Label::new(theme::message_with_code(
+                            &text,
+                            &p,
+                            ui.style(),
+                            ui.text_valign(),
+                        ))
+                        .wrap(),
+                    );
                 });
             });
         // Wake up exactly when a non-sticky banner expires, so it
