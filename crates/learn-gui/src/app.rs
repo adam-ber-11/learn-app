@@ -401,9 +401,10 @@ pub struct LearnApp {
     pub(crate) cycle_feedback: CycleFeedback,
     pub(crate) cycle_pick_submit: PickSubmit,
     pub(crate) cycle_focus: bool,
-    /// Last used export/import path — seeds the dialogs' start
-    /// directory and file name (there is no on-screen path entry any
-    /// more; the native file dialogs replace it).
+    /// Last used export/import path — seeds the save dialogs' file *name*
+    /// (the start *directory* comes from the persisted `last_dialog_dir`
+    /// pref; there is no on-screen path entry any more — the native file
+    /// dialogs replace it).
     pub(crate) snapshot_path: String,
     settings_loaded: bool,
     pub(crate) confirm_reset: bool,

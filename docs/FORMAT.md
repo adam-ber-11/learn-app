@@ -196,7 +196,12 @@ course** (no exercises *and* no lessons — nothing to serve).
 The loader stores a hash of each exercise's canonical TOML. When the hash
 changes on a later load: history is kept; `srs_state` rows whose *answer or
 kind* changed get their schedule reset (relearn); pure text tweaks keep the
-schedule. `[course].version` is informational for the UI ("course updated").
+schedule. `[course].version` is **author-facing metadata**: the app stores
+it (`course_meta`), carries it through dumps, snapshots and merges (a merge
+keeps the base course's version), but no logic reads it and no UI displays
+it — staleness and the "updated" badges are purely content-hash driven.
+Bump it by hand on semantic content changes as a changelog for readers of
+the course file.
 
 Lessons hash the same way (`lesson_content_hash`). The hash stored in a
 `lesson_state` row is the lesson's content *at read time* — a mismatch

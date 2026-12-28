@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`grading.regex` — text matching can opt out of the regex reading**
+  (FORMAT.md §5). `grading = { regex = false }` on `free_text` (newly also
+  on `fill_blank`) compares every accepted candidate as a plain literal —
+  the escape hatch for code-like answers whose metacharacters mean
+  themselves (`int a[n];`, `a+b`) without escaping. The default `true`
+  keeps the regex-first heuristic, and the field is hash-invisible while
+  default, so existing course files hash and grade byte-for-byte as before.
+- **The file dialogs remember their folder.** Courses-add, import and the
+  three exports all start in the folder the user last resolved a dialog in
+  (persisted per database in `prefs`, `last_dialog_dir`), falling back to
+  the home directory — instead of opening in the app's data storage, where
+  the database happens to live.
+
+### Changed
+
+- **The free_text answer key is readable.** The feedback card's "correct
+  answer:" line and the exercise's "Show answer" aid show the primary
+  candidate on the line and the remaining accepted forms under a collapsed
+  "N more accepted forms" header (one candidate per line) — no more raw
+  `^int\s*\*\s*p;$ / …` pile-up. The CLI's one-line print keeps the
+  primary candidate.
+- **Docs:** FORMAT.md §7 states what `[course].version` actually is —
+  author-facing metadata the app stores and round-trips but never reads
+  or displays (staleness is content-hash driven).
+
 ## [0.4.0] — 2026-12-27
 
 ### Added
