@@ -218,7 +218,8 @@ pub struct MatchPair {
     pub right: String,
 }
 
-/// Text-normalization options for `free_text` grading (FORMAT.md §5).
+/// Text-normalization options for `free_text` / `fill_blank` grading
+/// (FORMAT.md §5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GradingOptions {
     /// Collapse internal whitespace runs to a single space.
@@ -230,6 +231,23 @@ pub struct GradingOptions {
     /// Trim leading/trailing whitespace.
     #[serde(default = "default_yes")]
     pub trim: bool,
+    /// Try each candidate as a regex first (FORMAT.md §5). `false`
+    /// disables regex matching entirely — candidates are compared as
+    /// normalized literals only. Omitted from the canonical serialization
+    /// while it carries the default, so course files written before the
+    /// field existed hash exactly as before.
+    #[serde(default = "default_yes", skip_serializing_if = "regex_is_default")]
+    pub regex: bool,
+}
+
+impl GradingOptions {
+    /// True when every field carries its format default — the hard-coded
+    /// behavior `fill_blank` had before it accepted a `grading` table.
+    /// Omitted from the canonical serialization and `dump` output then,
+    /// so pre-`grading` content hashes stay byte-identical.
+    pub fn is_format_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 impl Default for GradingOptions {
@@ -238,12 +256,20 @@ impl Default for GradingOptions {
             normalize: true,
             case_sensitive: false,
             trim: true,
+            regex: true,
         }
     }
 }
 
 fn default_yes() -> bool {
     true
+}
+
+/// `skip_serializing_if` predicate for [`GradingOptions::regex`]: the
+/// field stays out of the canonical serialization (and therefore the
+/// content hash) while it carries the format default.
+fn regex_is_default(regex: &bool) -> bool {
+    *regex
 }
 
 /// `skip_serializing_if` predicate for [`ExerciseKind::FreeText`]'s
@@ -254,13 +280,21 @@ fn multiline_is_default(multiline: &bool) -> bool {
     *multiline
 }
 
+/// `skip_serializing_if` predicate for [`ExerciseKind::FillBlank`]'s
+/// `grading`: the table stays out of the canonical serialization (and
+/// therefore the content hash) while it carries the format defaults.
+fn grading_is_format_default(grading: &GradingOptions) -> bool {
+    grading.is_format_default()
+}
+
 /// One slot of a `fill_blank` exercise: its placeholder name in the prompt
 /// and the accepted answers for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FillBlankSlot {
     /// Placeholder name as it appears in the prompt (`blank`, `blank1`, …).
     pub name: String,
-    /// Accepted answers; first regex, then literal (FORMAT.md §5).
+    /// Accepted answers; regex first, then literal (FORMAT.md §5) unless
+    /// the exercise's `grading.regex = false` compares literals only.
     pub answers: Vec<String>,
 }
 
@@ -344,6 +378,12 @@ pub enum ExerciseKind {
     FillBlank {
         /// Slots in the order their placeholders appear in the prompt.
         slots: Vec<FillBlankSlot>,
+        /// Text-matching options (FORMAT.md §5): regex-first by default,
+        /// `regex = false` comparing literals only. Omitted from the
+        /// canonical serialization while it carries the format default,
+        /// so pre-`grading` fill_blank content hashes the same.
+        #[serde(skip_serializing_if = "grading_is_format_default")]
+        grading: GradingOptions,
     },
     FreeText {
         answers: Vec<String>,
@@ -466,7 +506,10 @@ impl ExerciseSpec {
             }
             "fill_blank" => {
                 let slots = self.build_fill_blank_slots()?;
-                ExerciseKind::FillBlank { slots }
+                ExerciseKind::FillBlank {
+                    slots,
+                    grading: self.grading.clone().unwrap_or_default(),
+                }
             }
             "free_text" => {
                 let answers = match self.answers {
@@ -644,6 +687,7 @@ mod tests {
                 name: "blank".into(),
                 answers: vec!["cold".into()],
             }],
+            grading: GradingOptions::default(),
         };
         let e = ex(fb, Some("The opposite of *hot* is {{blank}}.\n"));
         assert_eq!(e.display_prompt(), "The opposite of *hot* is ___.\n");
@@ -662,6 +706,7 @@ mod tests {
                     answers: vec!["b".into()],
                 },
             ],
+            grading: GradingOptions::default(),
         };
         let e = ex(multi, Some("if {{blank1}} then {{blank2}}."));
         assert_eq!(e.display_prompt(), "if ___ then ___.");

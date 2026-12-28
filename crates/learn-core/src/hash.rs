@@ -154,6 +154,77 @@ mod tests {
         assert_ne!(content_hash(&multi), content_hash(&single));
     }
 
+    /// `GradingOptions::regex` stays out of the canonical serialization
+    /// while it carries the format default, so content predating the field
+    /// hashes exactly as before; disabling regex matching is a content
+    /// change the hash does see. The same omission applies to a
+    /// `fill_blank`'s `grading` table while it equals the defaults.
+    #[test]
+    fn grading_regex_default_is_hash_invisible() {
+        use crate::model::course::GradingOptions;
+        let free_text = |regex: bool| Exercise {
+            id: "e".into(),
+            kind: ExerciseKind::FreeText {
+                answers: vec!["a".into()],
+                grading: GradingOptions {
+                    regex,
+                    ..GradingOptions::default()
+                },
+                multiline: true,
+            },
+            prompt: Some("q".into()),
+            explanation: None,
+            hints: vec![],
+            difficulty: 1,
+            prerequisites: vec![],
+            tags: vec![],
+        };
+        let fill_blank = |grading: GradingOptions| Exercise {
+            id: "e".into(),
+            kind: ExerciseKind::FillBlank {
+                slots: vec![crate::model::course::FillBlankSlot {
+                    name: "blank".into(),
+                    answers: vec!["x".into()],
+                }],
+                grading,
+            },
+            prompt: Some("q".into()),
+            explanation: None,
+            hints: vec![],
+            difficulty: 1,
+            prerequisites: vec![],
+            tags: vec![],
+        };
+        let canonical = |ex: &Exercise| toml::to_string(ex).expect("serializes");
+
+        let regex_on = free_text(true);
+        let regex_off = free_text(false);
+        assert!(
+            !canonical(&regex_on).contains("regex"),
+            "the default is omitted: {}",
+            canonical(&regex_on)
+        );
+        assert!(
+            canonical(&regex_off).contains("regex = false"),
+            "the non-default mode is hashed: {}",
+            canonical(&regex_off)
+        );
+        assert_ne!(content_hash(&regex_on), content_hash(&regex_off));
+
+        let default_fb = fill_blank(GradingOptions::default());
+        let literal_fb = fill_blank(GradingOptions {
+            regex: false,
+            ..GradingOptions::default()
+        });
+        assert!(
+            !canonical(&default_fb).contains("grading"),
+            "the default grading table is omitted: {}",
+            canonical(&default_fb)
+        );
+        assert!(canonical(&literal_fb).contains("regex = false"));
+        assert_ne!(content_hash(&default_fb), content_hash(&literal_fb));
+    }
+
     #[test]
     fn course_hash_is_file_order_independent() {
         let mut a = exercise(1);

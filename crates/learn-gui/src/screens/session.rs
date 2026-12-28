@@ -98,7 +98,7 @@ impl ExerciseUi {
             focus_pending: true,
         };
         // Seed per-kind widget state from the exercise/presentation shapes.
-        if let ExerciseKind::FillBlank { slots } = &ui.next.exercise.kind {
+        if let ExerciseKind::FillBlank { slots, .. } = &ui.next.exercise.kind {
             ui.inputs.fill_blanks = vec![String::new(); slots.len()];
         }
         if let Some(items) = &ui.next.display_items {

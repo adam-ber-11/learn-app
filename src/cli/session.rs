@@ -270,7 +270,7 @@ fn render_exercise(next: &NextUp, out: &mut dyn Write) -> io::Result<()> {
                 None => writeln!(out, "→ number")?,
             }
         }
-        ExerciseKind::FillBlank { slots } => {
+        ExerciseKind::FillBlank { slots, .. } => {
             render_prompt(exercise, out)?;
             if slots.len() > 1 {
                 writeln!(

@@ -96,7 +96,7 @@ pub fn answer_for(
             .parse::<f64>()
             .ok()
             .map(UserAnswer::Number),
-        ExerciseKind::FillBlank { slots } => {
+        ExerciseKind::FillBlank { slots, .. } => {
             if inputs.fill_blanks.len() != slots.len() {
                 return None;
             }
@@ -293,6 +293,7 @@ mod tests {
                             answers: vec!["b".into()]
                         },
                     ],
+                    grading: learn_core::model::course::GradingOptions::default(),
                 }),
                 &d,
                 &inputs

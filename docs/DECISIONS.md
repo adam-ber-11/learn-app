@@ -14,7 +14,7 @@ decided). Open/deferred items are tracked in `ROADMAP.md` § Backlog.
 | Course format | TOML via `serde` (serde-tagged enum for `ExerciseKind`) — authoritative spec: FORMAT.md |
 | Self-containment | one file = one course; no cross-course references |
 | Exercise kinds (v1) | `multiple_choice`, `multi_select`, `true_false`, `numeric`, `fill_blank`, `free_text`, `order`, `match`, `flashcard` |
-| Grading | rule-based only: regex-first, then literal; whitespace/case normalization. No LLM. |
+| Grading | rule-based only: regex-first, then literal; whitespace/case normalization. `grading.regex = false` (both text kinds) opts a candidate list out of the regex reading — literal-only matching. No LLM. |
 | Adaptation | **FSRS** spaced repetition (the `fsrs` crate, FSRS-7 default parameters; per-user fitting deferred); introduction queue gated by `prerequisites` + 2-consecutive-correct mastery |
 | Storage | SQLite (`rusqlite`, `bundled` feature) + `learn export` → JSON snapshots. `attempts` table is append-only. |
 | Session bookkeeping | `begin_session` closes a previous session still open on the same engine; `end_session` is idempotent (a closed session is never re-stamped or deleted by a second call); a second `submit` without `next` is refused instead of double-counting the rep. |

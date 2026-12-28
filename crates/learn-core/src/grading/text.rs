@@ -14,10 +14,12 @@ use super::{Grade, Grader, UserAnswer};
 ///
 /// The user input is first normalized with [`normalize`] (whitespace
 /// collapsing, trimming, case folding per the exercise's [`GradingOptions`];
-/// `fill_blank` always uses the defaults). Each accepted candidate is then
-/// tried in order: as a regex first (unanchored — authors write `^…$` when
-/// they need it), falling back to a normalized literal comparison when the
-/// candidate is not a valid regex.
+/// `fill_blank` defaults apply when the exercise carries no `grading`
+/// table). Each accepted candidate is then tried, unless the exercise sets
+/// `grading.regex = false`: as a regex first (unanchored — authors write
+/// `^…$` when they need it), falling back to a normalized literal
+/// comparison when the candidate is not a valid regex; with regex matching
+/// disabled the candidate is compared as a normalized literal only.
 ///
 /// - `fill_blank`: every slot must match; a wrong entry count is
 ///   [`Grade::Wrong`].
@@ -32,17 +34,18 @@ impl Grader for TextGrader {
             return Grade::Wrong;
         };
         match &exercise.kind {
-            ExerciseKind::FillBlank { slots } => {
-                // fill_blank uses the default grading options (FORMAT.md §4).
-                let opts = GradingOptions::default();
+            ExerciseKind::FillBlank { slots, grading } => {
+                // The exercise's grading options; a file without a
+                // `grading` table carries the format defaults (FORMAT.md §4).
+                let opts = grading;
                 if entries.len() != slots.len() {
                     return Grade::Wrong;
                 }
                 let all_ok = slots.iter().zip(entries).all(|(slot, given)| {
-                    let given = normalize(given, &opts);
+                    let given = normalize(given, opts);
                     slot.answers
                         .iter()
-                        .any(|c| candidate_matches(&given, c, &opts))
+                        .any(|c| candidate_matches(&given, c, opts))
                 });
                 if all_ok { Grade::Correct } else { Grade::Wrong }
             }
@@ -70,14 +73,18 @@ impl Grader for TextGrader {
 
 /// One accepted candidate vs. the already-normalized user input.
 ///
-/// Regex first; literal (both sides normalized) only when the candidate is
-/// not a valid regex (FORMAT.md §5). A *valid* regex that simply does not
-/// match does not fall through to literal.
+/// `grading.regex = false` ⇒ literal comparison only (both sides
+/// normalized). Otherwise regex first; literal (both sides normalized)
+/// only when the candidate is not a valid regex (FORMAT.md §5). A *valid*
+/// regex that simply does not match does not fall through to literal.
 ///
 /// When `case_sensitive` is false the input has already been lowercased by
 /// normalization, so the candidate regex gets a `(?i)` prefix — otherwise an
 /// author-written candidate like `not Q` could never match the folded input.
 fn candidate_matches(normalized_input: &str, candidate: &str, opts: &GradingOptions) -> bool {
+    if !opts.regex {
+        return normalize(candidate, opts) == normalized_input;
+    }
     let pattern = if opts.case_sensitive {
         Cow::Borrowed(candidate)
     } else {
@@ -116,14 +123,19 @@ mod tests {
     }
 
     fn fill_blank(slots: Vec<(&str, Vec<&str>)>) -> Exercise {
+        fill_blank_with(slots, GradingOptions::default())
+    }
+
+    fn fill_blank_with(slots: Vec<(&str, Vec<&str>)>, grading: GradingOptions) -> Exercise {
         exercise(ExerciseKind::FillBlank {
             slots: slots
-                .into_iter()
+                .iter()
                 .map(|(name, answers)| FillBlankSlot {
-                    name: name.into(),
-                    answers: answers.into_iter().map(str::to_string).collect(),
+                    name: (*name).to_string(),
+                    answers: answers.iter().map(|s| (*s).to_string()).collect(),
                 })
                 .collect(),
+            grading,
         })
     }
 
@@ -165,6 +177,7 @@ mod tests {
             normalize: true,
             case_sensitive: true,
             trim: true,
+            regex: true,
         };
         let ex = free_text(vec!["Domain"], opts);
         assert_eq!(TextGrader.grade(&ex, &texts(&["Domain"])), Grade::Correct);
@@ -178,6 +191,7 @@ mod tests {
             normalize: false,
             case_sensitive: false,
             trim: true,
+            regex: true,
         };
         let ex = free_text(vec!["a b"], opts);
         assert_eq!(TextGrader.grade(&ex, &texts(&["a  b"])), Grade::Wrong);
@@ -205,6 +219,33 @@ mod tests {
         let ex = free_text(vec!["a+c["], GradingOptions::default());
         assert_eq!(TextGrader.grade(&ex, &texts(&["a+c["])), Grade::Correct);
         assert_eq!(TextGrader.grade(&ex, &texts(&["aac"])), Grade::Wrong); // regex reading would match
+    }
+
+    /// `grading.regex = false`: candidates never take their regex reading —
+    /// metacharacters match literally, normalization still applies.
+    #[test]
+    fn regex_disabled_compares_literals_only() {
+        let opts = GradingOptions {
+            normalize: true,
+            case_sensitive: false,
+            trim: true,
+            regex: false,
+        };
+        // "int *p" *is* a valid regex ("int", any spaces, "p") — the regex
+        // reading would match "intp" and miss the star; literal mode must
+        // demand the star itself.
+        let ex = free_text(vec!["int *p"], opts.clone());
+        assert_eq!(TextGrader.grade(&ex, &texts(&["int *p"])), Grade::Correct);
+        assert_eq!(TextGrader.grade(&ex, &texts(&["intp"])), Grade::Wrong);
+        // Case folding and whitespace collapsing still apply.
+        assert_eq!(
+            TextGrader.grade(&ex, &texts(&["  INT   *P "])),
+            Grade::Correct
+        );
+        // The same on a fill_blank slot.
+        let fb = fill_blank_with(vec![("blank", vec!["a+c["])], opts);
+        assert_eq!(TextGrader.grade(&fb, &texts(&["a+c["])), Grade::Correct);
+        assert_eq!(TextGrader.grade(&fb, &texts(&["aac"])), Grade::Wrong);
     }
 
     #[test]

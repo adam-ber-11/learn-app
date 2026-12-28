@@ -123,7 +123,7 @@ fn seed_answer(next: &NextUp) -> UserAnswer {
         ExerciseKind::MultiSelect { .. } => UserAnswer::Choices(vec![0]),
         ExerciseKind::TrueFalse { answer } => UserAnswer::Bool(*answer),
         ExerciseKind::Numeric { answer, .. } => UserAnswer::Number(*answer),
-        ExerciseKind::FillBlank { slots } => UserAnswer::Texts(
+        ExerciseKind::FillBlank { slots, .. } => UserAnswer::Texts(
             slots
                 .iter()
                 .map(|s| s.answers.first().cloned().unwrap_or_default())
@@ -164,7 +164,7 @@ fn canonical_answer(exercise: &learn_core::model::course::Exercise) -> UserAnswe
         ),
         ExerciseKind::TrueFalse { answer } => UserAnswer::Bool(*answer),
         ExerciseKind::Numeric { answer, .. } => UserAnswer::Number(*answer),
-        ExerciseKind::FillBlank { slots } => UserAnswer::Texts(
+        ExerciseKind::FillBlank { slots, .. } => UserAnswer::Texts(
             slots
                 .iter()
                 .map(|s| s.answers.first().cloned().unwrap_or_default())

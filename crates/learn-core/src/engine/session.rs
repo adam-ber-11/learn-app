@@ -1255,7 +1255,7 @@ pub fn correct_answer(exercise: &Exercise) -> Option<String> {
                 .collect::<Vec<_>>()
                 .join("; "),
         ),
-        ExerciseKind::FillBlank { slots } => Some(
+        ExerciseKind::FillBlank { slots, .. } => Some(
             slots
                 .iter()
                 .map(|s| s.answers.first().map(String::as_str).unwrap_or_default())

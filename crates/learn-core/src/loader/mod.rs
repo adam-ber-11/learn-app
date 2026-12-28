@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::model::course::{
-    Course, CourseMeta, Exercise, ExerciseKind, ExerciseSpec, Lesson, LessonSpec,
+    Course, CourseMeta, Exercise, ExerciseKind, ExerciseSpec, GradingOptions, Lesson, LessonSpec,
 };
 
 /// Canonical exercise content hash — canonical home is [`crate::hash`];
@@ -243,6 +243,23 @@ fn string_array(values: &[String]) -> toml::Value {
     )
 }
 
+/// A `grading` table (FORMAT.md §5) for [`dump`]: the three normalization
+/// flags always, `regex` only when it deviates from the default — the same
+/// omission the canonical serialization (and the content hash) makes.
+fn grading_table(grading: &GradingOptions) -> toml::Value {
+    let mut g = toml::Table::new();
+    g.insert("normalize".into(), toml::Value::Boolean(grading.normalize));
+    g.insert(
+        "case_sensitive".into(),
+        toml::Value::Boolean(grading.case_sensitive),
+    );
+    g.insert("trim".into(), toml::Value::Boolean(grading.trim));
+    if !grading.regex {
+        g.insert("regex".into(), toml::Value::Boolean(false));
+    }
+    toml::Value::Table(g)
+}
+
 /// One `[[lesson]]` table in the flat on-disk shape ([`LessonSpec`]'s
 /// inverse; FORMAT.md §3).
 fn lesson_table(lesson: &Lesson) -> toml::Table {
@@ -300,7 +317,7 @@ fn exercise_table(ex: &Exercise) -> toml::Table {
                 t.insert("unit".into(), toml::Value::String(u.clone()));
             }
         }
-        ExerciseKind::FillBlank { slots } => {
+        ExerciseKind::FillBlank { slots, grading } => {
             t.insert("kind".into(), toml::Value::String("fill_blank".into()));
             // Single blank: flat candidate list; multiple blanks: per-slot
             // table keyed by placeholder name (`build_fill_blank_slots`'
@@ -314,6 +331,12 @@ fn exercise_table(ex: &Exercise) -> toml::Table {
                 }
                 t.insert("answers".into(), toml::Value::Table(answers));
             }
+            // Omitted while the table carries the format defaults
+            // (`is_format_default` — the hard-coded behavior this kind had
+            // before the field existed).
+            if !grading.is_format_default() {
+                t.insert("grading".into(), grading_table(grading));
+            }
         }
         ExerciseKind::FreeText {
             answers,
@@ -326,14 +349,7 @@ fn exercise_table(ex: &Exercise) -> toml::Table {
             if !*multiline {
                 t.insert("multiline".into(), toml::Value::Boolean(false));
             }
-            let mut g = toml::Table::new();
-            g.insert("normalize".into(), toml::Value::Boolean(grading.normalize));
-            g.insert(
-                "case_sensitive".into(),
-                toml::Value::Boolean(grading.case_sensitive),
-            );
-            g.insert("trim".into(), toml::Value::Boolean(grading.trim));
-            t.insert("grading".into(), toml::Value::Table(g));
+            t.insert("grading".into(), grading_table(grading));
         }
         ExerciseKind::Order { items, answer } => {
             t.insert("kind".into(), toml::Value::String("order".into()));
@@ -571,7 +587,7 @@ mod tests {
         let course = load_file(&courses_dir().join("logic.toml")).expect("logic");
         let ex = course.exercise("lg-003").unwrap();
         match &ex.kind {
-            crate::model::ExerciseKind::FillBlank { slots } => {
+            crate::model::ExerciseKind::FillBlank { slots, .. } => {
                 assert_eq!(slots.len(), 2);
                 assert_eq!(slots[0].name, "blank1");
                 assert_eq!(slots[1].name, "blank2");
@@ -610,6 +626,68 @@ mod tests {
         assert!(dumped.contains("multiline = false"));
         let reloaded = load_str(&PathBuf::from("t.toml"), &dumped).unwrap();
         assert_eq!(reloaded.exercises, single.exercises);
+    }
+
+    /// `grading.regex` (FORMAT.md §5): the default keeps the regex-first
+    /// reading and the dump omits it; `regex = false` switches both text
+    /// kinds to literal-only matching and round-trips through `dump`.
+    #[test]
+    fn grading_regex_parses_and_dump_round_trips() {
+        let regex_of = |course: &Course| match &course.exercises[0].kind {
+            ExerciseKind::FreeText { grading, .. } => grading.regex,
+            ExerciseKind::FillBlank { grading, .. } => grading.regex,
+            other => panic!("expected a text kind, got {other}"),
+        };
+
+        // No field ⇒ the format default (regex-first), and the dump omits it.
+        let free_default = load_str(
+            &PathBuf::from("t.toml"),
+            "[course]\nid = \"t\"\ntitle = \"t\"\n\
+             [[exercise]]\nid = \"e1\"\nkind = \"free_text\"\nanswers = [\"x\"]\n",
+        )
+        .unwrap();
+        assert!(regex_of(&free_default));
+        assert!(!dump(&free_default).contains("regex"));
+
+        // `regex = false` on free_text: parsed, written back, reloaded.
+        let free_literal = load_str(
+            &PathBuf::from("t.toml"),
+            "[course]\nid = \"t\"\ntitle = \"t\"\n\
+             [[exercise]]\nid = \"e1\"\nkind = \"free_text\"\nanswers = [\"x\"]\n\
+             grading = { normalize = true, case_sensitive = false, trim = true, regex = false }\n",
+        )
+        .unwrap();
+        assert!(!regex_of(&free_literal));
+        let dumped = dump(&free_literal);
+        assert!(dumped.contains("regex = false"));
+        let reloaded = load_str(&PathBuf::from("t.toml"), &dumped).unwrap();
+        assert_eq!(reloaded.exercises, free_literal.exercises);
+
+        // The same flag on fill_blank (which had no `grading` table before).
+        let fill_literal = load_str(
+            &PathBuf::from("t.toml"),
+            "[course]\nid = \"t\"\ntitle = \"t\"\n\
+             [[exercise]]\nid = \"e1\"\nkind = \"fill_blank\"\n\
+             prompt = \"fill {{blank}}\"\nanswers = [\"x\"]\n\
+             grading = { regex = false }\n",
+        )
+        .unwrap();
+        assert!(!regex_of(&fill_literal));
+        let dumped = dump(&fill_literal);
+        assert!(dumped.contains("regex = false"));
+        let reloaded = load_str(&PathBuf::from("t.toml"), &dumped).unwrap();
+        assert_eq!(reloaded.exercises, fill_literal.exercises);
+
+        // A default-graded fill_blank keeps its table out of the dump.
+        let fill_default = load_str(
+            &PathBuf::from("t.toml"),
+            "[course]\nid = \"t\"\ntitle = \"t\"\n\
+             [[exercise]]\nid = \"e1\"\nkind = \"fill_blank\"\n\
+             prompt = \"fill {{blank}}\"\nanswers = [\"x\"]\n",
+        )
+        .unwrap();
+        assert!(regex_of(&fill_default));
+        assert!(!dump(&fill_default).contains("grading"));
     }
 
     #[test]

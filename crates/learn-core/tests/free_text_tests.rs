@@ -213,6 +213,32 @@ fn invalid_regex_candidate_falls_back_to_literal() {
     assert!(!is_correct(&ex, "int an;"), "no regex reading here");
 }
 
+/// The escape hatch: `grading.regex = false` disables regex matching
+/// entirely — candidates compare as normalized literals, so the intended
+/// bracketed answers are correct *without* escaping, and the regex-only
+/// readings (`int an;`) stop matching. Normalization still applies.
+#[test]
+fn regex_disabled_makes_candidates_literal() {
+    let ex = c046(
+        C046_ANSWERS,
+        "{ normalize = true, case_sensitive = false, trim = true, regex = false }",
+    );
+    assert!(is_correct(&ex, "int a[n];"), "literal comparison");
+    assert!(is_correct(&ex, "int arr[n];"));
+    assert!(
+        is_correct(&ex, "  INT A[N];  "),
+        "trim + case folding remain"
+    );
+    assert!(
+        !is_correct(&ex, "int an;"),
+        "the character-class reading is gone"
+    );
+    assert!(
+        !is_correct(&ex, "int a[n]; // VLA"),
+        "literal equality, not an unanchored match"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // c-049 — const-pointer declaration: the `*` quantifier trap
 // ---------------------------------------------------------------------------

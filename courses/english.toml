@@ -93,6 +93,7 @@ explanation = """
 Hot ↔ cold. Similar pairs: big ↔ small, up ↔ down.
 """
 answers = ["cold"]
+grading = { regex = false }  # literal-only matching: no regex reading of candidates
 difficulty = 1
 
 # ---------------------------------------------------------------- match

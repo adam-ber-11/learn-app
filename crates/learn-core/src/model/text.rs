@@ -46,6 +46,7 @@ mod tests {
             normalize,
             case_sensitive,
             trim,
+            regex: true,
         }
     }
 

@@ -65,8 +65,8 @@ from this course), `tags`.
 | `multi_select` | `options = [str]`, `answers = [str]` | set equality (order-insensitive) |
 | `true_false` | `answer = bool` | exact |
 | `numeric` | `answer = float`, `tolerance` **xor** `tolerance_pct`, `unit` optional | absolute or relative tolerance |
-| `fill_blank` | `prompt` with `{{blank}}` / `{{blank1}}…`, `answers` | per-slot, see below |
-| `free_text` | `answers = [str]`, optional `grading`, optional `multiline` | regex-first, then normalized literal |
+| `fill_blank` | `prompt` with `{{blank}}` / `{{blank1}}…`, `answers`, optional `grading` | per-slot, see below |
+| `free_text` | `answers = [str]`, optional `grading`, optional `multiline` | regex-first, then normalized literal; `grading.regex = false` → literal only |
 | `order` | `items = [str]`, `answer = [str]` | `answer` is a permutation of `items`; partial credit |
 | `match` | `pairs = [{ left = str, right = str }]` | per-pair fraction; partial credit |
 | `flashcard` | `front`, `back` (no `prompt`) | self-graded again/hard/good/easy |
@@ -107,6 +107,9 @@ Per-kind notes — these decide whether the exercise grades *fairly*:
   reads ` *` as a zero-or-more-spaces quantifier (its pattern contains no
   `*` at all — the learner's star can never match). Workarounds:
 
+  - **Opt out**: `grading = { regex = false }` — every candidate compares
+    as a plain literal (normalization still applies); no escaping needed.
+    The cleanest choice when *all* answers are code-like.
   - **Escape**: `"int a\\[n\\];"`, `"const double \\*const p;"` (TOML
     needs `\\` for one backslash).
   - **Anchor** when the answer must be exact: `"^int a\\[n\\];$"`.

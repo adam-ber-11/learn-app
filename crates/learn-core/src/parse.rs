@@ -159,7 +159,7 @@ pub fn parse_answer(kind: &ExerciseKind, line: &str) -> Result<UserAnswer> {
             .parse::<f64>()
             .map(UserAnswer::Number)
             .with_context(|| format!("expected a number, got `{line}`")),
-        ExerciseKind::FillBlank { slots } => {
+        ExerciseKind::FillBlank { slots, .. } => {
             let entries: Vec<String> = if slots.len() == 1 {
                 vec![line.to_string()]
             } else {
@@ -313,6 +313,7 @@ mod tests {
                     name: "blank".into(),
                     answers: vec!["x".into()],
                 }],
+                grading: crate::model::course::GradingOptions::default(),
             },
             prompt: None,
             explanation: None,
@@ -340,6 +341,7 @@ mod tests {
                         answers: vec!["y".into()],
                     },
                 ],
+                grading: crate::model::course::GradingOptions::default(),
             },
             prompt: None,
             explanation: None,

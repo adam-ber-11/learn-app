@@ -129,8 +129,8 @@ no prerequisites.
 | `multi_select` | `options: [str]`, `answers: [str]` | set equality (order-insensitive); `answers` ⊆ `options`, non-empty |
 | `true_false` | `answer: bool` | exact |
 | `numeric` | `answer: float`; `tolerance` **or** `tolerance_pct` (not both); `unit` optional | `\|a−b\| ≤ tolerance` or `\|a−b\|/answer ≤ pct/100` |
-| `fill_blank` | `prompt` with `{{blank}}` (single) or `{{blank1}} {{blank2}}…` (multi); `answers` = `[str]` (single blank) or `{ blankN = [str] }` (multi) | per-slot, see §5 |
-| `free_text` | `answers: [str]`; optional `grading = { normalize, case_sensitive, trim }` (defaults `true,false,true`); optional `multiline` (default `true`) | see §5 |
+| `fill_blank` | `prompt` with `{{blank}}` (single) or `{{blank1}} {{blank2}}…` (multi); `answers` = `[str]` (single blank) or `{ blankN = [str] }` (multi); optional `grading` (same as `free_text`, defaults below) | per-slot, see §5 |
+| `free_text` | `answers: [str]`; optional `grading = { normalize, case_sensitive, trim, regex }` (defaults `true,false,true,true`); optional `multiline` (default `true`) | see §5 |
 | `order` | `items: [str]` (shuffled for display), `answer: [str]` | `answer` must be a permutation of `items`; perfect = correct, partial → FSRS "hard" |
 | `match` | `pairs: [{ left, right }]` (display shows shuffled `left`s) | per-pair correct fraction; ≥ ½ → "hard", all → correct |
 | `flashcard` | `front`, `back` (no `prompt`) | self-graded: `again/hard/good/easy` maps directly to FSRS |
@@ -144,14 +144,27 @@ field: Enter submits directly, like every other text kind.
 
 ## 5. Text grading rules (deterministic)
 
+`fill_blank` and `free_text` share these rules. Both kinds accept an
+optional `grading` table; a file without one carries the defaults below.
+
 For each accepted answer string, tried in order:
 
-1. If it parses as a valid regex → match as regex (whole-string anchored
-   implicitly? **no** — authors write `^…$` when they need it).
-2. Otherwise → literal comparison after normalization: collapse internal
+1. If `grading.regex = false` → **skip the regex reading entirely**: the
+   candidate is compared as a normalized literal only (step 2). This is
+   the escape hatch for answers whose metacharacters mean themselves
+   (`int a[n];`, `a+b`) — no escaping needed.
+2. Otherwise, if the string parses as a valid regex → match as regex
+   (whole-string anchored implicitly? **no** — authors write `^…$` when
+   they need it).
+3. Otherwise → literal comparison after normalization: collapse internal
    whitespace runs to one space, trim ends, optionally lowercase
    (`case_sensitive = false` default).
-3. Any accepted string matching ⇒ correct. Multiple blanks: all must match.
+4. Any accepted string matching ⇒ correct. Multiple blanks: all must match.
+
+Normalization (`normalize`, `case_sensitive`, `trim`) applies in both
+modes — including to the literal comparison in step 1. `regex` defaults to
+`true`, so files written before the field existed keep the regex-first
+reading byte-for-byte (the field is hash-invisible while default, §7).
 
 Near-miss handling lives in the *engine*, not the grader: wrong → FSRS again,
 show `explanation`; second wrong attempt on the same item → engine may offer a

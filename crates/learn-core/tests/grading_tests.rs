@@ -60,6 +60,7 @@ fn dispatcher_routes_every_kind_to_a_correct_grade() {
                     name: "blank".into(),
                     answers: vec!["tautology".into()],
                 }],
+                grading: GradingOptions::default(),
             },
             UserAnswer::Texts(vec!["tautology".into()]),
             Grade::Correct,

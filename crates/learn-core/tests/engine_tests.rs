@@ -141,7 +141,7 @@ fn answer_for(exercise: &Exercise) -> UserAnswer {
         ),
         ExerciseKind::TrueFalse { answer } => UserAnswer::Bool(*answer),
         ExerciseKind::Numeric { answer, .. } => UserAnswer::Number(*answer),
-        ExerciseKind::FillBlank { slots } => {
+        ExerciseKind::FillBlank { slots, .. } => {
             UserAnswer::Texts(slots.iter().map(|s| s.answers[0].clone()).collect())
         }
         ExerciseKind::FreeText { answers, .. } => {
