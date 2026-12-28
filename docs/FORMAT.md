@@ -154,8 +154,10 @@ For each accepted answer string, tried in order:
    the escape hatch for answers whose metacharacters mean themselves
    (`int a[n];`, `a+b`) — no escaping needed.
 2. Otherwise, if the string parses as a valid regex → match as regex
-   (whole-string anchored implicitly? **no** — authors write `^…$` when
-   they need it).
+   (whole-string anchored implicitly? **no** — the candidate matches as a
+   substring, so an unanchored `"went"` accepts `wentss`; authors write
+   `^…$` when they need an exact word, or set `regex = false` for literal
+   comparison).
 3. Otherwise → literal comparison after normalization: collapse internal
    whitespace runs to one space, trim ends, optionally lowercase
    (`case_sensitive = false` default).

@@ -66,7 +66,7 @@ from this course), `tags`.
 | `true_false` | `answer = bool` | exact |
 | `numeric` | `answer = float`, `tolerance` **xor** `tolerance_pct`, `unit` optional | absolute or relative tolerance |
 | `fill_blank` | `prompt` with `{{blank}}` / `{{blank1}}…`, `answers`, optional `grading` | per-slot, see below |
-| `free_text` | `answers = [str]`, optional `grading`, optional `multiline` | regex-first, then normalized literal; `grading.regex = false` → literal only |
+| `free_text` | `answers = [str]`, optional `grading`, optional `multiline` | regex-first (unanchored), then normalized literal; `grading.regex = false` → literal only — see notes below |
 | `order` | `items = [str]`, `answer = [str]` | `answer` is a permutation of `items`; partial credit |
 | `match` | `pairs = [{ left = str, right = str }]` | per-pair fraction; partial credit |
 | `flashcard` | `front`, `back` (no `prompt`) | self-graded again/hard/good/easy |
@@ -100,24 +100,54 @@ Per-kind notes — these decide whether the exercise grades *fairly*:
   the default multi-line field needs Ctrl/Cmd+Enter. Grading is the same
   either way.
 
-  **Warning — regex metacharacters in `answers`.** A candidate that *is* a
-  valid regex keeps its regex reading, so code-like answers need their
-  metacharacters escaped: `int a[n];` reads `[n]` as a character class (it
-  matches `int an;`, not the bracketed form), and `const double *const p;`
-  reads ` *` as a zero-or-more-spaces quantifier (its pattern contains no
-  `*` at all — the learner's star can never match). Workarounds:
+  **Default posture: `grading = { regex = false }`.** Unless you *want*
+  regex semantics, set it — then every candidate compares as a plain
+  normalized literal (whitespace collapse, trim, case folding still apply)
+  and every trap below disappears. The regex-first reading only pays off
+  when you deliberately write forgiving patterns.
 
-  - **Opt out**: `grading = { regex = false }` — every candidate compares
-    as a plain literal (normalization still applies); no escaping needed.
-    The cleanest choice when *all* answers are code-like.
-  - **Escape**: `"int a\\[n\\];"`, `"const double \\*const p;"` (TOML
-    needs `\\` for one backslash).
-  - **Anchor** when the answer must be exact: `"^int a\\[n\\];$"`.
-  - **Write forgiving patterns** for spacing variants:
+  **Warning — every candidate is a regex, even plain words.** A candidate
+  that parses as a valid regex keeps its regex reading. That bites in two
+  distinct ways:
+
+  - **Unanchored substring matching.** Matching is *not* anchored to the
+    whole answer: `"went"` matches any input *containing* `went` — so
+    `wentss`, `wented` and `hewent` all grade correct. This is the most
+    common silent bug (an exact-word answer silently accepting anything
+    with the word inside it). Fix: anchor exact answers (`"^went$"`) or,
+    simpler, `regex = false`.
+  - **Metacharacters keep their regex meaning.** Code-like answers need
+    escaping: `int a[n];` reads `[n]` as a character class (matches
+    `int an;`, not the bracketed form), and `const double *const p;` reads
+    ` *` as a zero-or-more-spaces quantifier (its pattern contains no `*`
+    at all — the learner's star can never match).
+
+  Edge cases to keep in mind when `regex` is on (the default):
+
+  - **No literal fallback for valid-but-missing regexes.** `^went$` is a
+    valid regex; an input of `wents` fails it and is *not* retried
+    literally. The literal fallback happens only when the string does not
+    parse as a regex at all (e.g. `a+c[` — dangling `[` is invalid).
+  - **`.` matches any character.** `Dr. Smith` also matches `DrX Smith`;
+    write `Dr\\. Smith` when the dot is literal.
+  - **Normalization runs before matching.** Input whitespace is collapsed
+    and ends trimmed, and (unless `case_sensitive = true`) the input is
+    lowercased — so a candidate gets an implicit `(?i)` prefix and
+    `[A-Z]` effectively matches lowercase too. A pattern that means
+    "capital letter here" only works with `case_sensitive = true`.
+  - **Quantifiers can swallow text.** `"a +"` means one or more `a`s
+    (the `+` binds to `a`, not the space); `"x*"` matches *any* input at
+    all (the empty string matches between any characters) — `"x+"` is the
+    forgiving variant you probably meant.
+
+  When you keep the regex reading, prefer:
+
+  - **Anchor** exact answers: `"^went$"`, `"^int a\\[n\\];$"`.
+  - **Escape** metacharacters you mean literally (TOML needs `\\` for one
+    backslash): `"int a\\[n\\];"`.
+  - **Write forgiving patterns deliberately** for variants:
     `"const double\\s*\\*\\s*const\\s+p;"` accepts `*const`, `* const`
-    and `*const` alike.
-
-  Prose candidates without metacharacters are unaffected.
+    and `*const p;` alike — and nothing else.
 - **order**: `items` are the pieces; `answer` is *one correct ordering* of
   exactly those pieces (a permutation — same multiset). Items must be
   distinct. The UI shuffles for display.
