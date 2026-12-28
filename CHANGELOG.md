@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] — 2026-12-28
 
 ### Added
 
@@ -18,7 +18,6 @@ All notable changes to this project are documented here. The format follows
   borders stay equidistant from the screen edge, the course list shrinks
   to its courses instead of stranding a dead band above the buttons, and
   the practice options card keeps its own title on screen.
-
 - **`grading.regex` — text matching can opt out of the regex reading**
   (FORMAT.md §5). `grading = { regex = false }` on `free_text` (newly also
   on `fill_blank`) compares every accepted candidate as a plain literal —

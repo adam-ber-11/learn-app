@@ -3,13 +3,12 @@
 Implementation state and planned direction. Status legend:
 ✅ done · 🚧 in progress · ⏳ planned · 💭 backlog (open questions).
 
-Last updated: 2026-12-27 (v0.4.0 — the your-answer feedback card, the
-foldable page headers on the Exercise / Read / Courses screens, the
-drag handle leading the order exercise's rows, the vendored
-commonmark fork (list-marker centring, copy-button glyph) and the
-phone field-report fixes. Release-by-release detail:
-[`CHANGELOG.md`](CHANGELOG.md); the archived milestone record:
-[`docs/HISTORY.md`](docs/HISTORY.md).
+Last updated: 2026-12-28 (v0.5.0 — the `grading.regex` escape hatch for
+code-like answers, file dialogs that remember their last folder, the
+History card spanning the window height, the foldable free_text answer
+key and the phone card-border fixes with their 360 pt regressions.
+Release-by-release detail: [`CHANGELOG.md`](CHANGELOG.md); the archived
+milestone record: [`docs/HISTORY.md`](docs/HISTORY.md).
 
 ---
 
