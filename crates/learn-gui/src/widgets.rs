@@ -793,3 +793,38 @@ impl PositionOf for [usize] {
         self.iter().position(|&i| i == idx).unwrap_or(usize::MAX)
     }
 }
+
+/// The answer-key line with `free_text`'s extra accepted forms under a
+/// fold: `parts` (from `correct_answer_parts`) renders its first entry on
+/// the labelled line — monospace, wrapping like every answer line — and
+/// the remaining candidates collect under a collapsed "N more accepted
+/// forms" header, one per line. Shared by the feedback card's "correct
+/// answer:" and the exercise's "Show answer" aid so both surfaces render
+/// the key identically.
+pub(crate) fn answer_line_with_alternates(ui: &mut egui::Ui, label: &str, parts: &[String]) {
+    let Some((first, rest)) = parts.split_first() else {
+        return;
+    };
+    ui.horizontal(|ui| {
+        ui.weak(label);
+        // Wrapping: a long answer (a free-text model answer, a match
+        // board) must not run past the card edge on a phone.
+        ui.add(egui::Label::new(egui::RichText::new(first.clone()).monospace()).wrap());
+    });
+    if rest.is_empty() {
+        return;
+    }
+    ui.add_space(2.0);
+    egui::collapsing_header::CollapsingHeader::new(format!(
+        "{} more accepted form{}",
+        rest.len(),
+        if rest.len() == 1 { "" } else { "s" }
+    ))
+    .default_open(false)
+    .show(ui, |ui| {
+        for part in rest {
+            ui.add(egui::Label::new(egui::RichText::new(part.clone()).monospace()).wrap());
+            ui.add_space(2.0);
+        }
+    });
+}

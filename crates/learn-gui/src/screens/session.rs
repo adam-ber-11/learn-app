@@ -40,6 +40,9 @@ pub(crate) struct FeedbackView {
     pub(crate) hinted: bool,
     pub(crate) explanation: Option<String>,
     pub(crate) correct_answer: Option<String>,
+    /// Every accepted answer candidate (the fold's content for
+    /// `free_text`); [`FeedbackView::correct_answer`] is its first entry.
+    pub(crate) correct_answer_parts: Option<Vec<String>>,
     pub(crate) user_answer: Option<String>,
     pub(crate) interval_days: f64,
     pub(crate) due: String,
@@ -53,6 +56,7 @@ impl FeedbackView {
             hinted: fb.hinted,
             explanation: fb.explanation.map(str::to_owned),
             correct_answer: fb.correct_answer.clone(),
+            correct_answer_parts: fb.correct_answer_parts.clone(),
             user_answer: fb.user_answer.clone(),
             interval_days: fb.interval_days,
             due: fb.due.format("%Y-%m-%d %H:%M UTC").to_string(),
@@ -1153,22 +1157,14 @@ impl LearnApp {
                     // Show-answer aid: reveals the canonical answer without
                     // grading (flashcards skip it — they reveal through
                     // their own button; every other kind, free text
-                    // included, has a canonical answer to show).
-                    let canonical = learn_core::engine::session::correct_answer(&ex.next.exercise);
-                    if let Some(answer) = &canonical {
+                    // included, has a canonical answer to show — with
+                    // `free_text`'s extra candidates under a fold).
+                    let canonical =
+                        learn_core::engine::session::correct_answer_parts(&ex.next.exercise);
+                    if let Some(parts) = &canonical {
                         ui.add_space(8.0);
                         if ex.answer_revealed {
-                            ui.horizontal(|ui| {
-                                ui.weak("answer:");
-                                // Wrapping: a free-text answer is prose, not
-                                // a chip — it must not run off a phone's card.
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(answer.clone()).monospace(),
-                                    )
-                                    .wrap(),
-                                );
-                            });
+                            widgets::answer_line_with_alternates(ui, "answer:", parts);
                         } else if ui
                             .small_button(format!("{}  Show answer", egui_phosphor::regular::EYE))
                             .on_hover_text("Reveal the correct answer without grading")
@@ -1310,18 +1306,9 @@ impl LearnApp {
                             );
                         });
                     }
-                    if let Some(answer) = &fb.correct_answer {
+                    if let Some(parts) = &fb.correct_answer_parts {
                         ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.weak("correct answer:");
-                            // Wrapping: a long answer (a free-text model
-                            // answer, a match board) must not run past the
-                            // card edge on a phone.
-                            ui.add(
-                                egui::Label::new(egui::RichText::new(answer.clone()).monospace())
-                                    .wrap(),
-                            );
-                        });
+                        widgets::answer_line_with_alternates(ui, "correct answer:", parts);
                     }
                     ui.add_space(6.0);
                     // Wrapping for the same reason: the review-deadline

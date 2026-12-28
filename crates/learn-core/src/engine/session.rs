@@ -122,8 +122,15 @@ pub struct Feedback<'a> {
     pub due: DateTime<Utc>,
     /// Human-readable correct answer for the kinds that have one
     /// (choice / order / match / numeric / fill_blank / free_text);
-    /// `None` for `flashcard`.
+    /// `None` for `flashcard`. For `free_text` this is the *primary*
+    /// candidate — the full list rides in [`Feedback::correct_answer_parts`].
     pub correct_answer: Option<String>,
+    /// Every accepted answer candidate for display (the
+    /// [`correct_answer_parts`] twin of `correct_answer`): `free_text`
+    /// carries all variants — the UIs show the first and fold the rest;
+    /// the other kinds carry their single canonical answer. `None` for
+    /// `flashcard`.
+    pub correct_answer_parts: Option<Vec<String>>,
     /// Human-readable rendering of what the *user* answered (the twin of
     /// [`correct_answer`]); `None` for `flashcard` (self-graded) and when
     /// the answer shape carries no displayable text.
@@ -923,6 +930,7 @@ impl Engine {
             interval_days: next_state.interval_days,
             due: next_state.due,
             correct_answer: correct_answer(exercise),
+            correct_answer_parts: correct_answer_parts(exercise),
             user_answer: user_answer(exercise, answer),
         })
     }
@@ -1262,8 +1270,20 @@ pub fn correct_answer(exercise: &Exercise) -> Option<String> {
                 .collect::<Vec<_>>()
                 .join(", "),
         ),
-        ExerciseKind::FreeText { answers, .. } => Some(answers.join(" / ")),
+        ExerciseKind::FreeText { answers, .. } => answers.first().cloned(),
         ExerciseKind::Flashcard { .. } => None,
+    }
+}
+
+/// Every accepted answer candidate for display — the [`correct_answer`]
+/// twin that keeps the full candidate list instead of collapsing it to
+/// one line. `free_text` returns all accepted variants (the first is the
+/// primary answer, the rest render under a fold in the UIs); every other
+/// kind carries its single canonical answer. `None` for `flashcard`.
+pub fn correct_answer_parts(exercise: &Exercise) -> Option<Vec<String>> {
+    match &exercise.kind {
+        ExerciseKind::FreeText { answers, .. } => Some(answers.clone()),
+        _ => correct_answer(exercise).map(|first| vec![first]),
     }
 }
 
@@ -1509,6 +1529,41 @@ mod tests {
             .submit(&UserAnswer::Texts(vec!["typed".into()]), false)
             .expect("submit");
         assert_eq!(fb.user_answer.as_deref(), Some("typed"));
+    }
+
+    /// `correct_answer_parts` keeps every `free_text` candidate for the
+    /// UIs' fold; [`correct_answer`] (the CLI's one-liner and the GUI's
+    /// primary answer line) shows only the first. Every other kind carries
+    /// exactly its single canonical answer in both.
+    #[test]
+    fn correct_answer_parts_keep_free_text_candidates() {
+        let course = crate::loader::load_file(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../courses/logic.toml"),
+        )
+        .expect("logic");
+
+        let ex = course.exercise("lg-004").expect("lg-004 (free_text)");
+        assert_eq!(
+            correct_answer(ex).as_deref(),
+            Some("^domain$"),
+            "the one-line rendering is the primary candidate"
+        );
+        assert_eq!(
+            correct_answer_parts(ex),
+            Some(vec![
+                "^domain$".to_string(),
+                "its domain".to_string(),
+                "the domain".to_string(),
+            ]),
+            "the parts keep every authored candidate, in order"
+        );
+
+        // fill_blank: both renderings agree on the single canonical key.
+        let fb = course.exercise("lg-002").expect("lg-002 (fill_blank)");
+        assert_eq!(
+            correct_answer_parts(fb),
+            correct_answer(fb).map(|first| vec![first])
+        );
     }
 
     #[test]

@@ -866,6 +866,47 @@ fn renders_free_text_single_and_multiline() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// The `free_text` answer key: the primary candidate renders on the
+/// "correct answer:" line and the remaining accepted forms collect under
+/// a collapsed "N more accepted forms" header — expanded, every candidate
+/// on its own line (the readability fix for raw multi-regex answers).
+#[test]
+fn free_text_alternates_fold_under_the_answer_line() {
+    one_harness_at_a_time!();
+    let courses_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../courses");
+    let load = |name: &str| {
+        learn_core::loader::load_file(&courses_root.join(name)).expect("fixture course")
+    };
+    let db = temp_db("free-text-fold");
+    let app = app(vec![load("logic.toml")], db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    // A wrong answer reaches the feedback card, whose key shows lg-004's
+    // primary candidate (`^domain$`) with its two alternates under a fold.
+    harness.state_mut().cycle_feedback = CycleFeedback::Show;
+    harness.state_mut().review_exercise("logic", "lg-004");
+    if let Phase::Exercising(ex) = &mut harness.state_mut().phase {
+        ex.inputs.free_text = "range".into();
+    }
+    harness.step(); // render the exercise card so the query finds its buttons
+    harness.get_by_label_contains("Submit").click();
+    harness.step();
+    snapshot(&mut harness, "exercise-free-text-fold-light");
+
+    // The fold opens: every remaining candidate on its own line.
+    harness
+        .get_by_label_contains("2 more accepted forms")
+        .click();
+    harness.step();
+    snapshot(&mut harness, "exercise-free-text-fold-open-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 /// Study picker: Enter while the practice-n field holds focus hands the
 /// keyboard to "Start practice" — the next Enter starts the practice
 /// session (it must not start the plain session behind the options card).
