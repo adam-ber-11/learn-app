@@ -22,15 +22,21 @@ pub fn newline(ui: &mut Ui) {
 }
 
 /// The vertical centre a list marker belongs at: the **optical middle of
-/// the first text line** it stands beside, not the allocated row's geometric
-/// centre. The row carries the font's descent space (which no glyph reaches)
-/// — and inline-code chips stretch it further — so a marker centred on the
-/// row floats visibly above the text. The optical middle is probed with an
-/// x-height glyph **and** a descender glyph (`"xp"`): the middle of that
-/// ink band (x-height top → descender bottom) is where the eye reads the
-/// centre of a line of text — the cap→baseline band rides high (lowercase
-/// mass sits below its middle) and even the cap→descender band still rides
-/// high next to descender-heavy words.
+/// the first text line** it stands beside, nudged a notch lower. The row
+/// carries the font's descent space (which no glyph reaches) — and
+/// inline-code chips stretch it further — so a marker centred on the
+/// allocated row floats visibly above the text. The optical middle is
+/// probed with an x-height glyph **and** a descender glyph (`"xp"`): the
+/// middle of that ink band (x-height top → descender bottom) is where the
+/// eye reads the centre of a line of text — the cap→baseline band rides
+/// high (lowercase mass sits below its middle) and even the cap→descender
+/// band still rides high next to descender-heavy words. On top of that
+/// band the marker drops [`MARKER_NUDGE`] of the row height: the eye
+/// anchors a bullet against the line's *lower* half (the field reports
+/// kept reading the undocked marker as high), and a row-height fraction
+/// keeps the drop proportional at every font size and scale.
+const MARKER_NUDGE: f32 = 0.07;
+
 fn marker_center_y(ui: &Ui, rect: Rect) -> f32 {
     let font_id = TextStyle::Body.resolve(ui.style());
     let ink = ui
@@ -41,7 +47,7 @@ fn marker_center_y(ui: &Ui, rect: Rect) -> f32 {
                 .map(|row| row.pos.y + row.row.visuals.mesh_bounds.center().y)
         })
         .unwrap_or(rect.center().y - rect.height() / 6.0);
-    rect.top() + ink
+    rect.top() + ink + rect.height() * MARKER_NUDGE
 }
 
 pub fn bullet_point(ui: &mut Ui) {

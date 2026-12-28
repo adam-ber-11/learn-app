@@ -21,6 +21,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **List markers ride lower on their line.** The reader's bullet / hollow
+  bullet dropped a notch (7% of the row height, proportional at every
+  font size and scale): the eye anchors a bullet against the line's
+  lower half, where the optical-middle anchoring read as high.
 - **The result toast no longer doubles its phrasing** — "next review in
   in 27 minutes" reads "next review in 27 minutes" (`format_interval`
   already carries the "in …" part).
