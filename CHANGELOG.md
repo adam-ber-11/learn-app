@@ -43,6 +43,8 @@ All notable changes to this project are documented here. The format follows
   for content — the dark palettes' card borders carry more contrast, and
   the picker's course list shrinks to its content; the practice options
   card reserves its wrapped shape on phones so its title stays visible.
+  The web entry dialog's CSS mirror follows the new borders (its test
+  pins the match).
 - **The free_text answer key is readable.** The feedback card's "correct
   answer:" line and the exercise's "Show answer" aid show the primary
   candidate on the line and the remaining accepted forms under a collapsed
