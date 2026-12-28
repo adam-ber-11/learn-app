@@ -38,11 +38,11 @@ All notable changes to this project are documented here. The format follows
   field report: "the right border looks cropped"). Card frames are now
   pinned to the measured inner width — exact-size badge chips used to
   push a plain frame a few pt past the panel's inset, so the right border
-  hugged the edge while the left kept its margin. The central panel's
-  horizontal inset is a symmetric 14 pt (egui's default is 8), the dark
-  palettes' card borders carry more contrast, and the picker's course
-  list shrinks to its content; the practice options card reserves its
-  wrapped shape on phones so its title stays visible.
+  hugged the edge while the left kept its margin. With the pin the borders
+  are symmetric at egui's 8 pt inset — small displays keep the full width
+  for content — the dark palettes' card borders carry more contrast, and
+  the picker's course list shrinks to its content; the practice options
+  card reserves its wrapped shape on phones so its title stays visible.
 - **The free_text answer key is readable.** The feedback card's "correct
   answer:" line and the exercise's "Show answer" aid show the primary
   candidate on the line and the remaining accepted forms under a collapsed

@@ -83,14 +83,6 @@ const COMPACT_WIDTH: f32 = 600.0;
 /// half of a phone header.
 const COMPACT_THEME_WIDTH: f32 = 520.0;
 
-/// The central panel's horizontal inset. egui's `CentralPanel` default
-/// is 8 pt on every side; on a phone that leaves the cards' right border
-/// ~6-8 pt from the screen edge, which reads as "cropped" next to the
-/// cards' 14 pt inner margin (the 2026-12-28 phone field report). 14 pt
-/// mirrors the card's own margin and keeps both borders equidistant
-/// from the edge at every width.
-const CENTRAL_INSET_X: f32 = 14.0;
-
 impl Screen {
     /// `(icon, label)` for the nav.
     fn nav_item(self) -> (&'static str, &'static str) {
@@ -1422,82 +1414,74 @@ impl eframe::App for LearnApp {
         }
 
         // ---- central
-        // The wider horizontal inset (`CENTRAL_INSET_X`) so the card
-        // borders keep a visible margin from the screen edge on phones;
-        // the vertical 8 pt stays egui's default.
-        egui::CentralPanel::default()
-            .frame(
+        // egui's default 8 pt inset on every side: the cards' borders
+        // reach the same distance from the screen edge on every width
+        // (the pin in `pinned_card` keeps them off the edge), and small
+        // displays keep the full width for content.
+        egui::CentralPanel::default().show(ui, |ui| {
+            self.message_banner(ui);
+            // The error banner carries a close button — without one the
+            // message lingered until some unrelated interaction cleared it.
+            if let Some(err) = self.error.clone() {
+                let tint = charts::mix(p.card_fill, p.wrong, 0.10);
+                let mut dismissed = false;
                 egui::Frame::new()
-                    .fill(p.panel_fill)
-                    .inner_margin(egui::Margin::symmetric(CENTRAL_INSET_X as i8, 8)),
-            )
-            .show(ui, |ui| {
-                self.message_banner(ui);
-                // The error banner carries a close button — without one the
-                // message lingered until some unrelated interaction cleared it.
-                if let Some(err) = self.error.clone() {
-                    let tint = charts::mix(p.card_fill, p.wrong, 0.10);
-                    let mut dismissed = false;
-                    egui::Frame::new()
-                        .fill(tint)
-                        .stroke(Stroke::new(1.0, charts::mix(p.card_border, p.wrong, 0.45)))
-                        .corner_radius(CornerRadius::same(8))
-                        .inner_margin(egui::Margin::symmetric(10, 7))
-                        .show(ui, |ui| {
-                            ui.horizontal_top(|ui| {
-                                ui.colored_label(
-                                    p.wrong,
-                                    RichText::new(egui_phosphor::regular::WARNING).size(15.0),
-                                );
-                                // The message column is width-capped to leave
-                                // room for the dismiss button: a long error
-                                // wraps beside it instead of overflowing the
-                                // panel edge and pushing the button out of
-                                // sight (same pattern as the reader's header).
-                                // Backtick-delimited spans render as code chips
-                                // (RichText does no markdown parsing).
-                                ui.vertical(|ui| {
-                                    ui.set_max_width((ui.available_width() - 30.0).max(80.0));
-                                    ui.add(
-                                        egui::Label::new(theme::message_with_code(
-                                            &err,
-                                            &p,
-                                            ui.style(),
-                                            ui.text_valign(),
-                                        ))
-                                        .wrap(),
-                                    );
-                                });
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::TOP),
-                                    |ui| {
-                                        if ui
-                                            .small_button(
-                                                RichText::new(egui_phosphor::regular::X).size(13.0),
-                                            )
-                                            .on_hover_text("Dismiss")
-                                            .clicked()
-                                        {
-                                            dismissed = true;
-                                        }
-                                    },
+                    .fill(tint)
+                    .stroke(Stroke::new(1.0, charts::mix(p.card_border, p.wrong, 0.45)))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(10, 7))
+                    .show(ui, |ui| {
+                        ui.horizontal_top(|ui| {
+                            ui.colored_label(
+                                p.wrong,
+                                RichText::new(egui_phosphor::regular::WARNING).size(15.0),
+                            );
+                            // The message column is width-capped to leave
+                            // room for the dismiss button: a long error
+                            // wraps beside it instead of overflowing the
+                            // panel edge and pushing the button out of
+                            // sight (same pattern as the reader's header).
+                            // Backtick-delimited spans render as code chips
+                            // (RichText does no markdown parsing).
+                            ui.vertical(|ui| {
+                                ui.set_max_width((ui.available_width() - 30.0).max(80.0));
+                                ui.add(
+                                    egui::Label::new(theme::message_with_code(
+                                        &err,
+                                        &p,
+                                        ui.style(),
+                                        ui.text_valign(),
+                                    ))
+                                    .wrap(),
                                 );
                             });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                                if ui
+                                    .small_button(
+                                        RichText::new(egui_phosphor::regular::X).size(13.0),
+                                    )
+                                    .on_hover_text("Dismiss")
+                                    .clicked()
+                                {
+                                    dismissed = true;
+                                }
+                            });
                         });
-                    if dismissed {
-                        self.error = None;
-                    }
-                    ui.add_space(8.0);
+                    });
+                if dismissed {
+                    self.error = None;
                 }
-                match self.screen {
-                    Screen::Exercise => self.exercise_screen(ui),
-                    Screen::Read => self.read_screen(ui),
-                    Screen::Progress => self.progress_screen(ui),
-                    Screen::Courses => self.courses_screen(ui),
-                    Screen::History => self.history_screen(ui),
-                    Screen::Settings => self.settings_screen(ui),
-                }
-            });
+                ui.add_space(8.0);
+            }
+            match self.screen {
+                Screen::Exercise => self.exercise_screen(ui),
+                Screen::Read => self.read_screen(ui),
+                Screen::Progress => self.progress_screen(ui),
+                Screen::Courses => self.courses_screen(ui),
+                Screen::History => self.history_screen(ui),
+                Screen::Settings => self.settings_screen(ui),
+            }
+        });
     }
 }
 
