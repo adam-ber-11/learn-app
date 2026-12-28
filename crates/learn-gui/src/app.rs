@@ -770,13 +770,19 @@ impl LearnApp {
         };
         let (ok, text, shown_at) = (banner.ok, banner.text.clone(), banner.shown_at);
         let color = if ok { p.correct } else { p.wrong };
+        // The banner spans the panel's full width — a sticky result toast
+        // otherwise reads as a floating chip detached from the page — and
+        // carries a dismiss button: the sticky toast has no TTL, so
+        // without one it could only be replaced by the next result.
+        let mut dismissed = false;
         egui::Frame::new()
             .fill(charts::mix(p.card_fill, color, 0.10))
             .stroke(Stroke::new(1.0, charts::mix(p.card_border, color, 0.45)))
             .corner_radius(CornerRadius::same(8))
             .inner_margin(Margin::symmetric(10, 7))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_top(|ui| {
                     ui.colored_label(
                         color,
                         RichText::new(if ok {
@@ -785,21 +791,37 @@ impl LearnApp {
                             egui_phosphor::regular::WARNING
                         }),
                     );
-                    // Wrapping: a long message (an export path, a reset
-                    // count) used to lay out at its natural width and run
-                    // past the window edge on a phone; the label now wraps
-                    // in the space beside the icon instead.
-                    ui.add(
-                        egui::Label::new(theme::message_with_code(
-                            &text,
-                            &p,
-                            ui.style(),
-                            ui.text_valign(),
-                        ))
-                        .wrap(),
-                    );
+                    // The message column is width-capped to leave room for
+                    // the dismiss button: a long message (an export path, a
+                    // reset count) wraps beside it instead of overflowing
+                    // the panel edge and pushing the button out of sight
+                    // (same pattern as the error banner below).
+                    ui.vertical(|ui| {
+                        ui.set_max_width((ui.available_width() - 30.0).max(80.0));
+                        ui.add(
+                            egui::Label::new(theme::message_with_code(
+                                &text,
+                                &p,
+                                ui.style(),
+                                ui.text_valign(),
+                            ))
+                            .wrap(),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                        if ui
+                            .small_button(RichText::new(egui_phosphor::regular::X).size(13.0))
+                            .on_hover_text("Dismiss")
+                            .clicked()
+                        {
+                            dismissed = true;
+                        }
+                    });
                 });
             });
+        if dismissed {
+            self.banner = None;
+        }
         // Wake up exactly when a non-sticky banner expires, so it
         // disappears without any further input.
         if !sticky {
@@ -1506,6 +1528,10 @@ impl eframe::App for LearnApp {
                     .corner_radius(CornerRadius::same(8))
                     .inner_margin(egui::Margin::symmetric(10, 7))
                     .show(ui, |ui| {
+                        // Full width like the status banner above — the two
+                        // share the panel's top edge and should read as one
+                        // vocabulary.
+                        ui.set_width(ui.available_width());
                         ui.horizontal_top(|ui| {
                             ui.colored_label(
                                 p.wrong,

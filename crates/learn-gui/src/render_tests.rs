@@ -477,6 +477,51 @@ fn the_header_carries_a_fullscreen_toggle() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// The status banner spans the panel's full width and carries its own
+/// dismiss button — the fast cycle's sticky result toast has no TTL, so
+/// the button is the only way to clear it before the next result.
+#[test]
+fn the_banner_spans_the_panel_and_carries_a_close_button() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("banner-close");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+    harness.step();
+    harness
+        .state_mut()
+        .set_message(true, "a banner that spans the panel");
+    harness.step();
+    harness.step();
+    assert!(harness.state().banner.is_some(), "the banner is up");
+
+    // The dismiss X rides the banner's right edge — with the banner
+    // pinned to the panel's full width that is the window's right edge
+    // (minus the 8 pt inset + the frame's margin), not the message's.
+    let dismiss = harness
+        .query_all_by_label_contains(egui_phosphor::regular::X)
+        .next()
+        .expect("the banner's dismiss button");
+    assert!(
+        dismiss.rect().max.x >= 1120.0 - 40.0,
+        "the banner does not span the panel: {:?}",
+        dismiss.rect()
+    );
+    dismiss.click();
+    harness.step();
+    assert!(
+        harness.state().banner.is_none(),
+        "the dismiss button clears the banner"
+    );
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 #[test]
 fn renders_the_alternative_themes() {
     one_harness_at_a_time!();

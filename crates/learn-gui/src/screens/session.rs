@@ -1612,7 +1612,9 @@ fn result_toast(view: &FeedbackView, flashcard: bool) -> String {
         "correct".to_string()
     };
     format!(
-        "{head} · next review in {}",
+        // `format_interval` already carries the "in …" phrasing ("in 27
+        // minutes", "today") — the toast must not double it.
+        "{head} · next review {}",
         format_interval(view.interval_days)
     )
 }
@@ -1735,6 +1737,10 @@ mod tests {
         assert!(
             text.contains("next review"),
             "toast carries the schedule: {text}"
+        );
+        assert!(
+            !text.contains("in in"),
+            "the schedule phrasing is not doubled: {text}"
         );
         learn_core::fs::remove_file(&app.db_path).ok();
     }

@@ -14,6 +14,16 @@ All notable changes to this project are documented here. The format follows
   web build drives the browser's Fullscreen API on the canvas — eframe's
   web backend ignores viewport commands — and degrades to a no-op where
   element fullscreen is unsupported (older iOS Safari).
+- **The status banner can be dismissed.** It spans the panel's full
+  width and carries a close button on its right — the fast cycle's
+  sticky result toast used to hang around until the next result
+  replaced it.
+
+### Fixed
+
+- **The result toast no longer doubles its phrasing** — "next review in
+  in 27 minutes" reads "next review in 27 minutes" (`format_interval`
+  already carries the "in …" part).
 
 ## [0.5.0] — 2026-12-28
 
