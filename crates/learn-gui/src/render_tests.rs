@@ -1637,6 +1637,7 @@ fn renders_the_courses_table_in_a_phone_window() {
         .next()
         .expect("a review button")
         .rect();
+    eprintln!("DEBUG after wheels button={button:?} anchor={anchor:?}");
     assert!(
         button.min.x >= 0.0 && button.max.x <= 391.0,
         "the review button is not fully reachable by scrolling: {button:?}"
@@ -3200,6 +3201,169 @@ fn renders_the_phone_field_report_fixes() {
     harness.step();
     harness.step();
     snapshot(&mut harness, "read-lesson-phone-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// The 2026-12-28 phone field report, pinned at the OnePlus Nord CE4
+/// Lite's logical width (1080 device px at dpr 3 ⇒ **360 pt** — narrower
+/// than any baseline before it):
+///
+/// - the picker's course list **shrinks to its courses** — no dead
+///   scroll-area band stranded above the Start-session buttons;
+/// - the practice options card shows **its own title** without
+///   scrolling (the fixed reserve used to push it into the card's
+///   inner scroll area);
+/// - the card borders stay **equidistant from the screen edge** (the
+///   central panel's 8 pt default inset read as "cropped" on the right).
+#[test]
+fn renders_the_360pt_phone_field_report() {
+    one_harness_at_a_time!();
+    let course = field_report_course();
+    let db = temp_db("phone-360");
+    seed(std::slice::from_ref(&course), &db);
+    let app = app(vec![course], db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(360.0, 790.0))
+        .build_eframe(|_cc| app);
+
+    // ---- Exercise picker: the list shrinks to the one course, and the
+    // practice card keeps its title on screen.
+    harness.state_mut().practice_open = true;
+    harness.step();
+    harness.step();
+    let img = harness.render().expect("headless render");
+    let wf = harness.state().palette.window_fill;
+    let win = (wf.r() as i16, wf.g() as i16, wf.b() as i16);
+    let x = (img.width() / 2) as u32;
+    // Walk up from just above the buttons through the window-fill band:
+    // the dead gap a non-shrinking list used to leave (≈ 90 pt) vs the
+    // ~12 pt of explicit spacing a shrunk list leaves.
+    let mut gap = 0i64;
+    let mut y = harness.get_by_label_contains("Start session").rect().min.y as i64 - 4;
+    while y > 0 {
+        let px = img.get_pixel(x, y as u32);
+        let d = (px.0[0] as i16 - win.0) + (px.0[1] as i16 - win.1) + (px.0[2] as i16 - win.2);
+        if d.abs() > 12 {
+            break;
+        }
+        gap += 1;
+        y -= 1;
+    }
+    assert!(
+        gap < 24,
+        "the picker strands a dead band above the buttons: {gap} px"
+    );
+    let title = harness
+        .query_all_by_label_contains("Adaptive practice")
+        .nth(1)
+        .expect("the practice card's title label");
+    let title = title.rect();
+    assert!(
+        title.min.y >= 0.0 && title.max.y <= 790.0,
+        "the practice card's title clips off the viewport: {title:?}"
+    );
+    snapshot(&mut harness, "phone-360-picker-light");
+
+    // ---- Courses: symmetric card insets.
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness
+        .state_mut()
+        .expanded_courses
+        .push("c-final-exam".into());
+    harness.step();
+    // The pinned card's two border columns, probed in pixels: the field
+    // report's complaint was the right border hugging the screen edge.
+    let img = harness.render().expect("headless render");
+    let border = harness.state().palette.card_border;
+    let y = (harness
+        .get_by_label_contains("Programming in C")
+        .rect()
+        .min
+        .y
+        + 6.0) as u32;
+    let cols: Vec<u32> = (0..img.width())
+        .filter(|x| {
+            let px = img.get_pixel(*x, y);
+            (px.0[0] as i16 - border.r() as i16).abs() <= 10
+                && (px.0[1] as i16 - border.g() as i16).abs() <= 10
+                && (px.0[2] as i16 - border.b() as i16).abs() <= 10
+        })
+        .collect();
+    let left = cols.first().copied().expect("the card's left border");
+    let right = cols.last().copied().expect("the card's right border");
+    assert!(
+        (left as i32 - (img.width() as i32 - 1 - right as i32)).abs() <= 2,
+        "the card's borders are not equidistant from the edge: {left} vs {right}"
+    );
+    snapshot(&mut harness, "phone-360-courses-light");
+
+    // ---- Read: the list folds the same way at this width.
+    harness.state_mut().screen = Screen::Read;
+    harness.step();
+    snapshot(&mut harness, "phone-360-read-light");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// History's card spans the window's remaining height (the field-report
+/// bonus): at desktop size the frame's fill reaches the bottom inset
+/// with a ten-row list instead of stranding dead page below it, while
+/// the margin strip below the frame stays the window fill.
+#[test]
+fn history_card_spans_the_window_height() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("history-span");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1010.0, 760.0))
+        .build_eframe(|_cc| app);
+    harness.state_mut().screen = Screen::History;
+    harness.step();
+    harness.step();
+    let img = harness.render().expect("headless render");
+    let p = harness.state().palette;
+    // The palette in the same space as the rendered pixels (u8).
+    let card = (
+        p.card_fill.r() as i16,
+        p.card_fill.g() as i16,
+        p.card_fill.b() as i16,
+    );
+    // The strip below the frame is the central panel's fill, not the
+    // window's (the panel covers the whole middle).
+    let win = (
+        p.panel_fill.r() as i16,
+        p.panel_fill.g() as i16,
+        p.panel_fill.b() as i16,
+    );
+    let x = (img.width() - 60) as u32; // inside the central panel, clear of the nav
+    let h = img.height() as i64;
+    // Inside the stretched frame (its bottom edge sits 8 pt from the
+    // window's): card fill, not window fill.
+    let near_bottom = img.get_pixel(x, (h - 16) as u32);
+    let d_card = (near_bottom.0[0] as i16 - card.0)
+        + (near_bottom.0[1] as i16 - card.1)
+        + (near_bottom.0[2] as i16 - card.2);
+    assert!(
+        d_card.abs() <= 12,
+        "the frame stops short of the window: {near_bottom:?}"
+    );
+    // The panel's margin strip below the frame stays window fill.
+    let margin = img.get_pixel(x, (h - 3) as u32);
+    let d_win =
+        (margin.0[0] as i16 - win.0) + (margin.0[1] as i16 - win.1) + (margin.0[2] as i16 - win.2);
+    assert!(
+        d_win.abs() <= 12,
+        "the margin strip is not window fill: {margin:?}"
+    );
+    snapshot(&mut harness, "history-span-desktop-light");
 
     learn_core::fs::remove_file(&db).ok();
 }
