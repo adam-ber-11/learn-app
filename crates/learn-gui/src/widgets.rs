@@ -200,6 +200,27 @@ pub fn header_fold_button(
         .clicked()
 }
 
+/// The fold toggle of a course card's **section** header (the lessons
+/// list, the exercises table): a small caret right after the section
+/// title, in the course card's own vocabulary — unfolded reads
+/// `CARET_DOWN`, folded `CARET_RIGHT` (the card's expand caret). Sections
+/// start folded. Returns whether it was clicked.
+pub fn section_fold_button(
+    ui: &mut egui::Ui,
+    open: bool,
+    fold_tooltip: &str,
+    unfold_tooltip: &str,
+) -> bool {
+    let (glyph, tooltip) = if open {
+        (egui_phosphor::regular::CARET_DOWN, fold_tooltip)
+    } else {
+        (egui_phosphor::regular::CARET_RIGHT, unfold_tooltip)
+    };
+    ui.add(egui::Button::new(glyph).small().frame_when_inactive(false))
+        .on_hover_text(tooltip)
+        .clicked()
+}
+
 /// The course-card header shared by the Courses and Read tabs: a text
 /// column (wrapping title + chip rows, supplied by `text`) beside a
 /// trailing action group (`actions`, drawn right-to-left) while the row

@@ -18,6 +18,18 @@ All notable changes to this project are documented here. The format follows
   width and carries a close button on its right — the fast cycle's
   sticky result toast used to hang around until the next result
   replaced it.
+- **Course cards fold their sections.** An expanded course's lessons
+  list and exercises table each get a fold caret next to their header
+  and start folded — the card shows its two section headers and nothing
+  else until you unfold them. "Expand all" opens the sections along
+  with the course; "Collapse all" folds them back.
+
+### Changed
+
+- **The exercises table may span ~75% of the window** (it used to cap
+  at a fixed 8 rows ≈ 384 pt, stranding the rest of the window on tall
+  displays); beyond the cap — or the distance to the viewport bottom,
+  whichever is smaller — it scrolls inside its card as before.
 
 ### Fixed
 

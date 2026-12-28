@@ -68,6 +68,32 @@ fn read_button_count(harness: &Harness<LearnApp>) -> usize {
     harness.query_all_by_label_contains(&needle).count()
 }
 
+/// Unfold course-card sections — the lessons list and the exercises
+/// table start **folded** (DECISIONS "Snapshot baselines" era field
+/// report), so tests that inspect a card's contents open them first.
+fn open_sections(harness: &mut Harness<LearnApp>, course_ids: &[&str], sections: &[&str]) {
+    let state = harness.state_mut();
+    for id in course_ids {
+        for section in sections {
+            state
+                .course_sections_open
+                .push(((*id).to_owned(), (*section).to_owned()));
+        }
+    }
+}
+
+/// The `CARET_RIGHT` button whose centre sits on the row at `y` — the
+/// section fold carets share the glyph with collapsed course cards'
+/// expand carets, so the row's y picks the right one.
+fn fold_caret_on_row<'a>(
+    harness: &'a Harness<'a, LearnApp>,
+    y: f32,
+) -> Option<egui_kittest::Node<'a>> {
+    harness
+        .query_all_by_label_contains(egui_phosphor::regular::CARET_RIGHT)
+        .find(|n| (n.rect().center().y - y).abs() < 12.0)
+}
+
 fn fixture_courses() -> Vec<Course> {
     ["math.toml", "english.toml"]
         .iter()
@@ -518,6 +544,96 @@ fn the_banner_spans_the_panel_and_carries_a_close_button() {
         harness.state().banner.is_none(),
         "the dismiss button clears the banner"
     );
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
+/// A course card's sections (the lessons list, the exercises table)
+/// start **folded**: an expanded course shows the two section headers
+/// with their fold carets and nothing else; the carets unfold each
+/// section (and "Expand all" opens them with the course).
+#[test]
+fn the_course_sections_start_folded() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("sections-folded");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness
+        .state_mut()
+        .expanded_courses
+        .push("math".to_string());
+    harness.step();
+    harness.step();
+
+    // Folded by default: both section headers render, the table does not.
+    let lessons_y = harness
+        .query_all_by_label_contains("Lessons (")
+        .next()
+        .expect("the lessons header")
+        .rect()
+        .center()
+        .y;
+    let exercises_y = harness
+        .query_all_by_label_contains("Exercises (")
+        .next()
+        .expect("the exercises header")
+        .rect()
+        .center()
+        .y;
+    assert!(
+        harness
+            .query_all_by_label_contains("review")
+            .next()
+            .is_none(),
+        "the folded exercises section hides its table"
+    );
+    // Both sections carry a fold caret on their header's row (the card's
+    // own expand caret reads CARET_DOWN while the course is expanded,
+    // and the *other* course's collapsed card contributes a third
+    // CARET_RIGHT elsewhere — the row match picks the section's).
+    assert!(
+        fold_caret_on_row(&harness, lessons_y).is_some(),
+        "the lessons section carries a fold caret"
+    );
+    assert!(
+        fold_caret_on_row(&harness, exercises_y).is_some(),
+        "the exercises section carries a fold caret"
+    );
+
+    // Unfolding reveals the table. Exercises first: its caret sits
+    // *below* the lessons header, so opening it never moves the lessons
+    // row (the other order would stale the lessons needle).
+    fold_caret_on_row(&harness, exercises_y)
+        .expect("the exercises fold caret")
+        .click();
+    harness.step();
+    fold_caret_on_row(&harness, lessons_y)
+        .expect("the lessons fold caret")
+        .click();
+    harness.step();
+    harness.step();
+    assert_eq!(
+        harness.state().course_sections_open.len(),
+        2,
+        "both carets unfolded their sections"
+    );
+    assert!(
+        harness
+            .query_all_by_label_contains("review")
+            .next()
+            .is_some(),
+        "the unfolded exercises section shows its table"
+    );
+    snapshot(&mut harness, "courses-sections-open-light");
 
     learn_core::fs::remove_file(&db).ok();
 }
@@ -1177,6 +1293,7 @@ fn renders_the_exercise_exclusion_toggle_and_the_include_button() {
     // ---- Courses tab: the excluded row carries the badge + include button.
     harness.state_mut().screen = Screen::Courses;
     harness.state_mut().expanded_courses = vec!["math".to_string()];
+    open_sections(&mut harness, &["math"], &["exercises"]);
     harness.step();
     assert!(
         harness.query_all_by_label_contains("excluded").count() >= 1,
@@ -1678,6 +1795,7 @@ fn renders_the_courses_table_in_a_phone_window() {
     harness.state_mut().screen = Screen::Courses;
     harness.step();
     harness.state_mut().expanded_courses = vec![courses[0].meta.id.clone()];
+    open_sections(&mut harness, &[&courses[0].meta.id], &["exercises"]);
     harness.step();
     snapshot(&mut harness, "phone-courses-table-light");
 
@@ -1767,6 +1885,7 @@ fn renders_the_courses_table_in_a_mid_size_window() {
     harness.state_mut().screen = Screen::Courses;
     harness.step();
     harness.state_mut().expanded_courses = vec![courses[0].meta.id.clone()];
+    open_sections(&mut harness, &[&courses[0].meta.id], &["exercises"]);
     harness.step();
     snapshot(&mut harness, "courses-table-mid-light");
 
@@ -1903,6 +2022,7 @@ fn renders_the_courses_lessons_section_and_read_jump() {
         .state_mut()
         .expanded_courses
         .push("math".to_string());
+    open_sections(&mut harness, &["math"], &["lessons", "exercises"]);
     harness.step();
     snapshot(&mut harness, "courses-lessons-light");
 
@@ -2412,6 +2532,7 @@ fn renders_the_locked_status_for_unread_lesson_gates() {
         .state_mut()
         .expanded_courses
         .extend(["math".to_string(), "english".to_string()]);
+    open_sections(&mut harness, &["math", "english"], &["exercises"]);
     harness.step();
 
     // math-005 gates on math-lesson-2 and en-007 on en-lesson-1 — both
@@ -2465,6 +2586,7 @@ fn renders_the_lessons_only_card_without_an_exercise_button() {
         .state_mut()
         .expanded_courses
         .extend(["theory".to_string(), "english".to_string()]);
+    open_sections(&mut harness, &["theory", "english"], &["lessons"]);
     harness.step();
 
     // The nav tab is labelled "{icon}   Exercise" and carries an inner
@@ -3222,6 +3344,7 @@ fn renders_the_phone_field_report_fixes() {
         .state_mut()
         .expanded_courses
         .push("c-final-exam".into());
+    open_sections(&mut harness, &["c-final-exam"], &["lessons", "exercises"]);
     harness.step();
     let toolbar_right = harness.get_by_label_contains("Add course").rect().right();
     let card_right = harness

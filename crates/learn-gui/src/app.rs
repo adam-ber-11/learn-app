@@ -355,6 +355,13 @@ pub struct LearnApp {
     pub(crate) read_list_header_folded: bool,
     /// Ids of the courses whose exercise table is expanded (multi-expand).
     pub(crate) expanded_courses: Vec<String>,
+    /// The **unfolded** sections inside expanded course cards:
+    /// `(course_id, section)` with the section `"lessons"` or
+    /// `"exercises"`. Sections start **folded** (an empty list folds
+    /// every section) — a per-visit affordance like the header folds
+    /// above, not a persisted preference. "Expand all" opens every
+    /// section of every match; "Collapse all" folds them back.
+    pub(crate) course_sections_open: Vec<(String, String)>,
     /// The lesson the Read tab's reader has open: `(course_id,
     /// lesson_id)`. `None` = no reader panel.
     pub(crate) read_open: Option<(String, String)>,
@@ -481,6 +488,7 @@ impl LearnApp {
             picker_header_folded: false,
             read_list_header_folded: false,
             expanded_courses: Vec::new(),
+            course_sections_open: Vec::new(),
             read_open: None,
             read_auto_marked: false,
             read_collapsed: Vec::new(),
@@ -1160,6 +1168,26 @@ impl LearnApp {
     }
 
     // ------------------------------------------------------- cross-screen nav
+
+    /// Is one section of a course card unfolded? The sections
+    /// ([`course_sections_open`](Self::course_sections_open)) start
+    /// folded — an absent entry means folded.
+    pub(crate) fn section_open(&self, course_id: &str, section: &str) -> bool {
+        self.course_sections_open
+            .iter()
+            .any(|(id, s)| id == course_id && *s == section)
+    }
+
+    /// Flip a course card's section fold (`"lessons"` / `"exercises"`).
+    pub(crate) fn toggle_section(&mut self, course_id: &str, section: &str) {
+        let key = (course_id.to_owned(), section.to_owned());
+        match self.course_sections_open.iter().position(|k| *k == key) {
+            Some(pos) => {
+                self.course_sections_open.remove(pos);
+            }
+            None => self.course_sections_open.push(key),
+        }
+    }
 
     /// Open (or close) the Read tab's reader on `(course_id, lesson_id)`;
     /// `None` closes it. Every entry point (the Read tab's row buttons,

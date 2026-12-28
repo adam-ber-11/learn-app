@@ -340,7 +340,7 @@ impl LearnApp {
                     ui,
                     !matches.is_empty(),
                     "Collapse every expanded course",
-                    "Expand every matching course",
+                    "Expand every matching course — sections included",
                 );
                 collapse_clicked |= clicks.collapse;
                 expand_clicked |= clicks.expand;
@@ -388,9 +388,19 @@ impl LearnApp {
         }
         if collapse_clicked {
             self.expanded_courses.clear();
+            // …sections fold back with their course (they start folded).
+            self.course_sections_open.clear();
         }
         if expand_clicked {
             self.expanded_courses = matches.iter().map(|c| c.id.clone()).collect();
+            // Expanding a course opens its sections too — "expand all"
+            // means the whole card, carets and all.
+            let mut open = Vec::new();
+            for course in matches.iter() {
+                open.push((course.id.clone(), "lessons".to_owned()));
+                open.push((course.id.clone(), "exercises".to_owned()));
+            }
+            self.course_sections_open = open;
         }
         ui.add_space(8.0);
 
@@ -545,10 +555,13 @@ impl LearnApp {
                             ui.separator();
                             // Lessons first (reading order), then the
                             // exercise table — a lessons-only course skips
-                            // the table entirely.
+                            // the table entirely. Each section folds under
+                            // its own caret (folded by default).
                             self.lessons_section(ui, info, &mut action);
                             if !info.rows.is_empty() {
                                 ui.add_space(6.0);
+                                let open = self.section_open(&info.id, "exercises");
+                                let mut toggle = false;
                                 ui.horizontal(|ui| {
                                     ui.colored_label(
                                         p.accent,
@@ -563,9 +576,22 @@ impl LearnApp {
                                         .strong()
                                         .color(p.text),
                                     );
+                                    if widgets::section_fold_button(
+                                        ui,
+                                        open,
+                                        "Fold the exercises table",
+                                        "Unfold the exercises table",
+                                    ) {
+                                        toggle = true;
+                                    }
                                 });
-                                ui.add_space(4.0);
-                                exercise_table(ui, info, &mut action, &p);
+                                if toggle {
+                                    self.toggle_section(&info.id, "exercises");
+                                }
+                                if self.section_open(&info.id, "exercises") {
+                                    ui.add_space(4.0);
+                                    exercise_table(ui, info, &mut action, &p);
+                                }
                             }
                         }
                     });
@@ -609,6 +635,10 @@ impl LearnApp {
         let p = self.palette;
         let read_count = info.lessons.iter().filter(|l| l.read).count();
         ui.add_space(6.0);
+        // The section folds under its own caret (folded by default —
+        // see [`LearnApp::course_sections_open`]).
+        let open = self.section_open(&info.id, "lessons");
+        let mut toggle = false;
         ui.horizontal(|ui| {
             ui.colored_label(
                 p.accent,
@@ -622,7 +652,22 @@ impl LearnApp {
                 .strong()
                 .color(p.text),
             );
+            if widgets::section_fold_button(
+                ui,
+                open,
+                "Fold the lessons list",
+                "Unfold the lessons list",
+            ) {
+                toggle = true;
+            }
         });
+        if toggle {
+            self.toggle_section(&info.id, "lessons");
+        }
+        if !self.section_open(&info.id, "lessons") {
+            ui.add_space(6.0);
+            return;
+        }
         ui.add_space(4.0);
 
         for lesson in &info.lessons {
@@ -679,10 +724,14 @@ impl LearnApp {
     }
 }
 
-/// Upper bound for the exercise table's scroll area: beyond ~8 rows the
-/// table scrolls inside its card instead of stretching the page (large
-/// courses stay compact). Shorter tables shrink to their content.
-const MAX_TABLE_HEIGHT: f32 = 8.0 * 48.0;
+/// The exercise table's height cap, as a **fraction of the window**:
+/// the table may span ~75% of the viewport and scrolls inside its card
+/// beyond that (the 2026-12-28 field report — a fixed row cap stranded
+/// the rest of the window). Shorter tables still shrink to their
+/// content (`auto_shrink`), and the caller caps the area at the
+/// distance to the viewport bottom so the sideways scrollbar stays on
+/// screen.
+const TABLE_HEIGHT_FRACTION: f32 = 0.75;
 
 /// Estimated header / single-row heights (pt). Only fed to
 /// `min_scrolled_height`: inside the course-list scroll area a widget's
@@ -716,7 +765,8 @@ fn exercise_table(
 ) {
     // Same chrome as the History table: padded off the card border, and a
     // vertical scroll area that shrinks to the rows, caps at
-    // [`MAX_TABLE_HEIGHT`], and scrolls sideways on narrow windows.
+    // [`TABLE_HEIGHT_FRACTION`] of the window, and scrolls sideways on
+    // narrow windows.
     // `min_scrolled_height` keeps the area from collapsing when the table
     // sits low inside the course-list scroll area (see the const docs).
     // The vertical area's *bottom* is where the horizontal scrollbar
@@ -724,7 +774,8 @@ fn exercise_table(
     // sideways-scroll affordance stays on screen on phones, where the
     // table's natural width exceeds the card by design (see
     // `NATURAL_TABLE_WIDTH`). Wide windows keep the full cap.
-    let max_h = MAX_TABLE_HEIGHT.min((ui.available_height() - 8.0).max(120.0));
+    let window_cap = ui.ctx().content_rect().height() * TABLE_HEIGHT_FRACTION;
+    let max_h = window_cap.min((ui.available_height() - 8.0).max(120.0));
     let content_h = (HEADER_H + ROW_H * info.rows.len() as f32).min(max_h);
     widgets::table_padding(ui, move |ui| {
         // Explicit salt: this nested scroll area would otherwise clash with

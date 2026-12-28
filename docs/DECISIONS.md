@@ -143,7 +143,12 @@ Two chrome decisions travel with it: the **outer list scroll areas**
 vertical scrollbar (`AlwaysHidden`) — the gutter it reserves inset every
 card right of the toolbar above, and wheel / touch / drag still scroll —
 and the **page-header fold** state (those three screens) is in-memory per
-visit, like the reader's header fold, not a persisted preference.
+visit, like the reader's header fold, not a persisted preference. The
+course cards' **section folds** (lessons / exercises, 2026-12-28) follow
+the same idiom — and start *folded*: an expanded course shows its two
+section headers with fold carets, "Expand all" opens the sections with
+the course, and the exercises table may span 75% of the window before it
+scrolls inside its card.
 
 ### Excluded exercises (2026-12-27)
 
