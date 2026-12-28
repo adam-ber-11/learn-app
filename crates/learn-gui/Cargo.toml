@@ -30,6 +30,10 @@ web-time.workspace = true
 # The wasm file-dialog path: rfd's async dialogs are spawned on the JS
 # event loop (`wasm_bindgen_futures::spawn_local`) — see `dialogs.rs`.
 wasm-bindgen-futures.workspace = true
+# The header's fullscreen toggle: eframe's web backend ignores
+# `ViewportCommand::Fullscreen`, so the wasm build drives the Fullscreen
+# API on the canvas itself (see `LearnApp::toggle_fullscreen`).
+web-sys.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true

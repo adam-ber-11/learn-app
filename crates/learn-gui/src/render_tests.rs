@@ -431,6 +431,52 @@ fn renders_every_screen_in_the_default_theme() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// The header carries the fullscreen toggle in its **top-right corner**
+/// (right of the theme switcher): the CORNERS_OUT glyph, and a click
+/// must not panic — the native build answers with a viewport command
+/// (the window manager owns the effect), the web build with a
+/// Fullscreen-API request.
+#[test]
+fn the_header_carries_a_fullscreen_toggle() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("fullscreen");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 800.0))
+        .build_eframe(|_cc| app);
+    harness.step();
+
+    let glyph = egui_phosphor::regular::CORNERS_OUT;
+    let rect = harness
+        .query_all_by_label_contains(glyph)
+        .next()
+        .expect("the header's fullscreen toggle")
+        .rect();
+    // Top-right corner: inside the header band, hard against the right
+    // edge (the theme switcher's 14pt inset).
+    assert!(rect.max.y <= 60.0, "the toggle left the header: {rect:?}");
+    assert!(
+        rect.max.x >= 1120.0 - 40.0,
+        "the toggle is not in the top-right corner: {rect:?}"
+    );
+    // The click toggles the viewport command — the headless backend
+    // accepts it without a window; the assertion is the absence of a
+    // panic on the following frames.
+    harness
+        .query_all_by_label_contains(glyph)
+        .next()
+        .expect("the header's fullscreen toggle")
+        .click();
+    harness.step();
+    harness.step();
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 #[test]
 fn renders_the_alternative_themes() {
     one_harness_at_a_time!();

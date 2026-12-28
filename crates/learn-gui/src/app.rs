@@ -944,6 +944,78 @@ impl LearnApp {
         picked
     }
 
+    /// The header's fullscreen toggle (the window's top-right corner):
+    /// `CORNERS_OUT` offers fullscreen, `CORNERS_IN` offers the way
+    /// back. The state comes from [`fullscreen_state`](Self::fullscreen_state)
+    /// so the icon follows the *platform's* answer (the OS may also
+    /// toggle it behind the app's back).
+    fn fullscreen_button(&self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let state = self.fullscreen_state(ctx);
+        let (glyph, tooltip) = if state == Some(true) {
+            (
+                egui_phosphor::regular::CORNERS_IN,
+                "Leave fullscreen (the window covers the screen)",
+            )
+        } else {
+            (
+                egui_phosphor::regular::CORNERS_OUT,
+                "Toggle fullscreen (the window covers the screen)",
+            )
+        };
+        if ui
+            .small_button(RichText::new(glyph).size(15.0))
+            .on_hover_text(tooltip)
+            .clicked()
+        {
+            self.toggle_fullscreen(ctx);
+        }
+    }
+
+    /// Is the viewport fullscreen right now? `None` = the platform does
+    /// not say — the icon keeps its "enter" face rather than guess.
+    fn fullscreen_state(&self, ctx: &egui::Context) -> Option<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            // eframe's web backend ignores `ViewportCommand::Fullscreen`,
+            // so the state is polled from the Fullscreen API itself (one
+            // cheap JS call per frame).
+            let _ = ctx;
+            let doc = web_sys::window()?.document()?;
+            Some(doc.fullscreen_element().is_some())
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            ctx.viewport(|v| v.input.viewport().fullscreen)
+        }
+    }
+
+    /// Flip the viewport's fullscreen state. Native: the viewport
+    /// command (egui-winit maps it to a borderless fullscreen window).
+    /// Web: the Fullscreen API on the app's canvas — a rejected request
+    /// (element fullscreen unsupported, e.g. older iOS Safari) simply
+    /// leaves the button a no-op.
+    fn toggle_fullscreen(&self, ctx: &egui::Context) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = ctx;
+            let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+                return;
+            };
+            if doc.fullscreen_element().is_some() {
+                doc.exit_fullscreen();
+            } else if let Ok(Some(canvas)) = doc.query_selector("canvas") {
+                let _ = canvas.request_fullscreen();
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // Unknown state ⇒ enter fullscreen (the only face the icon
+            // shows in that case).
+            let want = self.fullscreen_state(ctx) != Some(true);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(want));
+        }
+    }
+
     fn theme_switcher(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, compact: bool) {
         let current = if self.theme_pref == theme::SYSTEM {
             "Follow system".to_string()
@@ -1337,14 +1409,17 @@ impl eframe::App for LearnApp {
                         ui.weak("· study sessions");
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // RTL: the theme switcher stays rightmost, the
-                        // nav toggle lands left of it. Desktop widths
-                        // show it whenever the column could exist —
-                        // including while it is hidden, which is how it
-                        // comes back. In the compact layout the bottom
-                        // tab bar navigates, so the toggle is gone: the
-                        // column can't appear at that width, and a click
-                        // on it would do nothing.
+                        // RTL order: the fullscreen toggle sits
+                        // rightmost (the window's top-right corner), the
+                        // theme switcher left of it, the nav toggle left
+                        // of that. Desktop widths show the nav toggle
+                        // whenever the column could exist — including
+                        // while it is hidden, which is how it comes back.
+                        // In the compact layout the bottom tab bar
+                        // navigates, so the toggle is gone: the column
+                        // can't appear at that width, and a click on it
+                        // would do nothing.
+                        self.fullscreen_button(ui, &ctx);
                         self.theme_switcher(ui, &ctx, compact_theme);
                         if !width_compact {
                             let glyph = if self.nav_hidden {

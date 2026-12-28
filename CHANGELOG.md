@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **A fullscreen toggle in the header.** The new corner button (right of
+  the theme switcher) puts the window into borderless fullscreen and
+  back, and its icon follows the platform's actual fullscreen state. The
+  web build drives the browser's Fullscreen API on the canvas — eframe's
+  web backend ignores viewport commands — and degrades to a no-op where
+  element fullscreen is unsupported (older iOS Safari).
+
 ## [0.5.0] — 2026-12-28
 
 ### Added
