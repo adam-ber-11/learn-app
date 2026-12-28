@@ -828,7 +828,8 @@ impl LearnApp {
                                 .color(color),
                         )
                         .fill(charts::mix(p.card_fill, color, 0.20))
-                        .stroke(Stroke::new(1.0, charts::mix(p.card_border, color, 0.55)));
+                        .stroke(Stroke::new(1.0, charts::mix(p.card_border, color, 0.55)))
+                        .small();
                         let resp = ui.add(chip);
                         widgets::paint_button_tint(ui, &resp);
                         if resp.clicked() {
@@ -1607,10 +1608,8 @@ impl eframe::App for LearnApp {
                                         .color(p.wrong),
                                 )
                                 .fill(charts::mix(p.card_fill, p.wrong, 0.20))
-                                .stroke(Stroke::new(
-                                    1.0,
-                                    charts::mix(p.card_border, p.wrong, 0.55),
-                                ));
+                                .stroke(Stroke::new(1.0, charts::mix(p.card_border, p.wrong, 0.55)))
+                                .small();
                                 let resp = ui.add(chip);
                                 widgets::paint_button_tint(ui, &resp);
                                 if resp.clicked() {
