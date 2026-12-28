@@ -1240,6 +1240,9 @@ impl eframe::App for LearnApp {
         // fill these slots). A pending dialog keeps the repaint loop
         // alive so the drain runs the frame the user picks a file.
         if let Some(paths) = dialogs::drain(&mut self.pending_add_courses) {
+            if let Some(first) = paths.first() {
+                self.remember_dialog_dir(first);
+            }
             self.add_queue.extend(paths);
             self.process_queue();
         }

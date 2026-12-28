@@ -47,6 +47,15 @@ pub fn default_courses_dir() -> PathBuf {
     data_dir().join("courses")
 }
 
+/// The platform's home directory — the file dialogs' fallback start
+/// folder, before the user has picked anywhere (and on a database with
+/// no stored last folder).
+pub fn home_dir() -> PathBuf {
+    directories::BaseDirs::new()
+        .map(|dirs| dirs.home_dir().to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
 /// Resolved paths every CLI command runs against.
 #[derive(Debug, Clone)]
 pub struct Config {

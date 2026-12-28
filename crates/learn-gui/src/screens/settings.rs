@@ -511,17 +511,54 @@ fn knob_label(ui: &mut egui::Ui, text: &str) {
 }
 
 impl LearnApp {
-    /// Start directory + file name for the settings dialogs: the last used
-    /// path's directory when it points somewhere real; the file name is the
-    /// last used one when it carries `ext`, else the database's stem
-    /// (`<db-stem>.<ext>`) in the current directory. `ext` may be empty for
-    /// pick-only dialogs (only the directory is used then).
+    /// The prefs key holding the file dialogs' start directory — the
+    /// folder the user last resolved a dialog in (persisted per database,
+    /// like the theme preference).
+    const LAST_DIALOG_DIR_KEY: &'static str = "last_dialog_dir";
+
+    /// The start directory for every file dialog: the persisted last-used
+    /// folder when it still exists, else the **home** directory (never the
+    /// app-data directory — the dialogs used to open in the data storage,
+    /// which is where the database happens to live, not where courses do).
+    pub(crate) fn dialog_dir(&self) -> PathBuf {
+        // Best-effort read on a throwaway connection — the same shape as
+        // `load_theme_pref`; a broken database simply falls back to home.
+        let saved = learn_core::storage::open(&self.db_path)
+            .ok()
+            .and_then(|conn| {
+                SqlitePrefs::new(&conn)
+                    .get(Self::LAST_DIALOG_DIR_KEY)
+                    .ok()
+                    .flatten()
+            })
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir());
+        saved.unwrap_or_else(learn_core::config::home_dir)
+    }
+
+    /// Remember the folder a resolved dialog handed back — the picked /
+    /// saved file's directory, when it exists on disk (a wasm scratch path
+    /// passes through harmlessly; the browser ignores start directories).
+    /// Persisted per database for the next launch. Best-effort: a broken
+    /// database just skips the save.
+    pub(crate) fn remember_dialog_dir(&mut self, file: &Path) {
+        let Some(dir) = file.parent().filter(|p| p.is_dir()) else {
+            return;
+        };
+        let value = dir.to_string_lossy().into_owned();
+        let _: Result<(), _> = self.with_conn(move |conn| {
+            Ok(SqlitePrefs::new(conn).set(LearnApp::LAST_DIALOG_DIR_KEY, &value)?)
+        });
+    }
+
+    /// Start directory + file name for the settings dialogs: the remembered
+    /// dialog folder ([`LearnApp::dialog_dir`]) seeds the directory; the
+    /// file name is the last used one when it carries `ext`, else the
+    /// database's stem (`<db-stem>.<ext>`). `ext` may be empty for pick-only
+    /// dialogs (only the directory is used then).
     pub(crate) fn dialog_defaults(&self, ext: &str) -> (Option<PathBuf>, String) {
+        let dir = Some(self.dialog_dir());
         let last = PathBuf::from(self.snapshot_path.trim());
-        let dir = last
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty() && learn_core::fs::is_dir(p))
-            .map(Path::to_path_buf);
         let name = last
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -549,6 +586,8 @@ impl LearnApp {
             // in the scratch dir first, and the download reads them back.
             None => self.scratch_dir().join(target.file_name()),
         };
+        // The save dialog's folder is the next dialog's start folder.
+        self.remember_dialog_dir(&dest);
         let path_display = dest.display().to_string();
         let result = match kind {
             ExportKind::Db => write_database_copy(&self.db_path, &dest)
@@ -600,6 +639,8 @@ impl LearnApp {
     /// already materialized the picked blob at `path`. Also called from
     /// the `ui()` drain when the wasm import dialog resolves.
     pub(crate) fn apply_import(&mut self, path: PathBuf) {
+        // The import dialog's folder is the next dialog's start folder.
+        self.remember_dialog_dir(&path);
         let ext = path
             .extension()
             .map(|e| e.to_string_lossy().into_owned())

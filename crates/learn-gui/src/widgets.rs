@@ -430,7 +430,9 @@ pub fn exercise_widgets(
             });
         }
         ExerciseKind::Numeric { unit, .. } => numeric_widget(ui, unit, inputs, focus_pending),
-        ExerciseKind::FillBlank { slots, .. } => fill_blank_widget(ui, slots, inputs, focus_pending),
+        ExerciseKind::FillBlank { slots, .. } => {
+            fill_blank_widget(ui, slots, inputs, focus_pending)
+        }
         ExerciseKind::FreeText { multiline, .. } => {
             free_text_widget(ui, inputs, focus_pending, *multiline)
         }

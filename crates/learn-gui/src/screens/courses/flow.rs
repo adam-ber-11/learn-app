@@ -122,8 +122,14 @@ impl LearnApp {
     /// `ui()`.
     pub(crate) fn pick_and_add(&mut self) {
         let scratch = self.scratch_dir();
-        match dialogs::pick_files(&self.courses_dir, &scratch) {
+        // Start where the user last resolved a dialog (home before the
+        // first one) — not in the app-data courses directory.
+        let dir = self.dialog_dir();
+        match dialogs::pick_files(&dir, &scratch) {
             dialogs::Outcome::Ready(picked) => {
+                if let Some(first) = picked.first() {
+                    self.remember_dialog_dir(first);
+                }
                 self.add_queue.extend(picked);
                 self.process_queue();
             }
