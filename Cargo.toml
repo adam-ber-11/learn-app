@@ -67,7 +67,7 @@ egui_commonmark_backend = { path = "vendor/egui_commonmark_backend" }
 
 [package]
 name = "learn_app"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Guided study app: TOML courses, FSRS spaced repetition, adaptive exercise selection"

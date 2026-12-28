@@ -3,12 +3,12 @@
 Implementation state and planned direction. Status legend:
 ✅ done · 🚧 in progress · ⏳ planned · 💭 backlog (open questions).
 
-Last updated: 2026-12-28 (v0.5.0 — the `grading.regex` escape hatch for
-code-like answers, file dialogs that remember their last folder, the
-History card spanning the window height, the foldable free_text answer
-key and the phone card-border fixes with their 360 pt regressions.
-Release-by-release detail: [`CHANGELOG.md`](CHANGELOG.md); the archived
-milestone record: [`docs/HISTORY.md`](docs/HISTORY.md).
+Last updated: 2026-12-28 (v0.6.0 — the header's fullscreen toggle, the
+dismissable status banner, course cards that fold their sections, the
+exercises table's 75% content cap and the unified header chip heights,
+plus the list-marker and Progress forecast-card fixes. Release-by-
+release detail: [`CHANGELOG.md`](CHANGELOG.md); the archived milestone
+record: [`docs/HISTORY.md`](docs/HISTORY.md).
 
 ---
 

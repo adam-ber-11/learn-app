@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.0] — 2026-12-28
 
 ### Added
 
@@ -40,6 +40,14 @@ All notable changes to this project are documented here. The format follows
   tint of the verdict color with a matching glyph — instead of reading
   as a gray stranger bolted onto the notification, and stays the small
   chip it always was.
+- **Docs: text grading spells out the unanchored-regex trap** — the
+  regex-first reading of `free_text`/`fill_blank` candidates matches as
+  an unanchored substring, so a plain word like `went` silently accepts
+  `wentss`. `docs/INSTRUCTIONS.md` and `docs/FORMAT.md` §5 document the
+  trap (and the other regex edge cases) and recommend
+  `grading = { regex = false }` as the default posture for code-like
+  answers; the authoring quality checklist now demands either that or
+  intentional (anchored / escaped / forgiving) patterns.
 
 ### Fixed
 
