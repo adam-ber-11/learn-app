@@ -87,11 +87,16 @@ Per-kind notes — these decide whether the exercise grades *fairly*:
   not silently passed.
 - **fill_blank**: one blank → `answers = ["x", "y"]` (flat list); several
   blanks → `answers = { blank1 = ["…"], blank2 = ["…"] }` keyed by the
-  placeholder names. All slots must match.
+  placeholder names. All slots must match. Grading follows the same text
+  rules as `free_text` — including the `grading.regex = false`
+  recommendation (slots with the same code-like or substring-trap risk).
 - **free_text**: each accepted string is tried as a **regex first**, then as
   a normalized literal (whitespace collapsed, trimmed, lowercased unless
   `case_sensitive = true`) — but the literal fallback only applies when the
-  string is *not* a valid regex. Write 2–4 accepted variants per blank (short
+  string is *not* a valid regex. **In practice: set `grading = { regex =
+  false }` and let every candidate compare as a plain literal** — the regex
+  reading has subtle traps (below) and only pays off for deliberately
+  written forgiving patterns. Write 2–8 accepted variants per blank (short
   form, long form, common misspellings you want to forgive). Set
   `grading = { normalize = true, case_sensitive = false, trim = true }`
   explicitly when you want non-defaults (e.g. case matters for codes).
@@ -224,10 +229,14 @@ And the non-mechanical bar:
 3. Numeric answers carry units in the prompt.
 4. Accepted free-text answers cover the realistic variants a learner would
    type (abbreviations, symbol forms, common misspellings).
-5. No exercise depends on information the course never gave: if a lesson or
+5. Text-kind exercises (`free_text`, `fill_blank`) either set
+   `grading = { regex = false }` or use only candidates whose regex
+   reading is intentional (anchored/escaped/forgiving patterns) — never an
+   unanchored plain word that silently accepts substrings.
+6. No exercise depends on information the course never gave: if a lesson or
    an earlier exercise introduces a fact a later one uses, reference it via
    `prerequisites` instead of assuming.
-6. Facts come from the provided material — do not invent numbers, names or
+7. Facts come from the provided material — do not invent numbers, names or
    claims the material doesn't support. When the material is ambiguous, pick
    the reading the material itself supports and say so in the explanation.
 
