@@ -26,10 +26,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- **The exercises table may span ~75% of the window** (it used to cap
-  at a fixed 8 rows ≈ 384 pt, stranding the rest of the window on tall
-  displays); beyond the cap — or the distance to the viewport bottom,
-  whichever is smaller — it scrolls inside its card as before.
+- **The exercises table caps at ~75% of the window.** Its area follows
+  the rows but never spans more than three quarters of the viewport —
+  long courses scroll inside that span instead of pushing the page,
+  and short ones stay compact. The old fixed 8-row cap (≈384 pt)
+  stranded the rest of the window on tall displays.
+- **One height for the header's chips.** The nav / fullscreen / header-fold
+  carets and the Expand/Collapse-all buttons were `.small()` slivers
+  beside the 190 pt theme selector; they are regular buttons now, so
+  every chip on a row stands at the same height.
+- **The banners' dismiss chip carries the banner's colors** — a soft
+  tint of the verdict color with a matching glyph — instead of reading
+  as a gray stranger bolted onto the notification.
 
 ### Fixed
 

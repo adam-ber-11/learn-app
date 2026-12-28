@@ -724,13 +724,11 @@ impl LearnApp {
     }
 }
 
-/// The exercise table's height cap, as a **fraction of the window**:
-/// the table may span ~75% of the viewport and scrolls inside its card
-/// beyond that (the 2026-12-28 field report — a fixed row cap stranded
-/// the rest of the window). Shorter tables still shrink to their
-/// content (`auto_shrink`), and the caller caps the area at the
-/// distance to the viewport bottom so the sideways scrollbar stays on
-/// screen.
+/// The exercise table's height span, as a **fraction of the window**:
+/// the table's scroll area follows its rows but never stretches past
+/// ~75% of the viewport — long courses scroll inside the area instead
+/// of pushing the page (the 2026-12-28 field report: the old fixed
+/// 8-row cap stranded the rest of the window on tall displays).
 const TABLE_HEIGHT_FRACTION: f32 = 0.75;
 
 /// Estimated header / single-row heights (pt). Only fed to
@@ -768,14 +766,12 @@ fn exercise_table(
     // [`TABLE_HEIGHT_FRACTION`] of the window, and scrolls sideways on
     // narrow windows.
     // `min_scrolled_height` keeps the area from collapsing when the table
-    // sits low inside the course-list scroll area (see the const docs).
-    // The vertical area's *bottom* is where the horizontal scrollbar
-    // lives: cap it at the distance to the viewport bottom so the
-    // sideways-scroll affordance stays on screen on phones, where the
-    // table's natural width exceeds the card by design (see
-    // `NATURAL_TABLE_WIDTH`). Wide windows keep the full cap.
+    // sits low inside the course-list scroll area (a nested scroll
+    // area's available height is the distance to the viewport bottom);
+    // `max_height` is the window fraction the area may span — past it
+    // the rows scroll inside the area.
     let window_cap = ui.ctx().content_rect().height() * TABLE_HEIGHT_FRACTION;
-    let max_h = window_cap.min((ui.available_height() - 8.0).max(120.0));
+    let max_h = window_cap.max(120.0);
     let content_h = (HEADER_H + ROW_H * info.rows.len() as f32).min(max_h);
     widgets::table_padding(ui, move |ui| {
         // Explicit salt: this nested scroll area would otherwise clash with

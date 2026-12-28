@@ -638,6 +638,74 @@ fn the_course_sections_start_folded() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// The exercises table grows with its content but never past ~75% of
+/// the window: a long course's table scrolls inside that span instead
+/// of stretching its card to the viewport bottom (the 2026-12-28 field
+/// report). The tall window makes the cap the binding constraint —
+/// uncapped, the area would fill the remaining viewport instead.
+#[test]
+fn the_exercises_table_caps_at_three_quarters_of_the_window() {
+    one_harness_at_a_time!();
+    let mut body = String::from("[course]\nid = \"long\"\ntitle = \"Long course\"\n");
+    for i in 0..200 {
+        body.push_str(&format!(
+            "[[exercise]]\nid = \"ex-{i:03}\"\nkind = \"true_false\"\nprompt = \"q {i}\"\nanswer = true\ndifficulty = 1\n"
+        ));
+    }
+    let course = learn_core::loader::load_str(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("scratch.toml"),
+        &body,
+    )
+    .expect("long course");
+    let db = temp_db("table-cap");
+    seed(std::slice::from_ref(&course), &db);
+    let app = app(vec![course], db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(1120.0, 2400.0))
+        .build_eframe(|_cc| app);
+    harness.state_mut().screen = Screen::Courses;
+    harness.step();
+    harness
+        .state_mut()
+        .expanded_courses
+        .push("long".to_string());
+    open_sections(&mut harness, &["long"], &["exercises"]);
+    harness.step();
+    harness.step();
+
+    let img = harness.render().expect("headless render");
+    let p = harness.state().palette;
+    // The card's left border column: the last y painted with the border
+    // colour is the card's bottom edge (minus its corner radius). The
+    // 75% cap stops the card ~80pt above the viewport bottom; the old
+    // uncapped area would fill the remaining viewport to the bottom.
+    let bs = p.card_border.r() as i16 + p.card_border.g() as i16 + p.card_border.b() as i16;
+    let mut last_border_y = 0u32;
+    for x in 203..217 {
+        for y in 0..img.height() {
+            let px = img.get_pixel(x, y);
+            let s = px.0[0] as i16 + px.0[1] as i16 + px.0[2] as i16;
+            if (s - bs).abs() <= 12 && y > last_border_y {
+                last_border_y = y;
+            }
+        }
+    }
+    assert!(
+        last_border_y < 2300,
+        "the table's card reaches the viewport bottom — the 75% cap is \
+         missing (last border y = {last_border_y})"
+    );
+    assert!(
+        last_border_y > 2100,
+        "the capped card is too short — the content floor is missing \
+         (last border y = {last_border_y})"
+    );
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 #[test]
 fn renders_the_alternative_themes() {
     one_harness_at_a_time!();

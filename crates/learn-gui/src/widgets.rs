@@ -124,10 +124,14 @@ pub struct ExpandCollapse {
 }
 
 /// The Expand/Collapse-all toolbar group shared by the Courses and Read
-/// tabs: two small phosphor-caret buttons, right-to-left (Collapse ends
+/// tabs: two caret buttons, right-to-left (Collapse ends
 /// up rightmost), both disabled while `enabled` is false. Only the
 /// tooltips and the click effects differ per tab — the caller inspects
 /// the returned flags.
+///
+/// Regular buttons, not small ones: they share their row with the
+/// search field and the Add button, whose chips are `interact_size.y`
+/// tall — small ones read as slivers beside them.
 pub fn expand_collapse_buttons(
     ui: &mut egui::Ui,
     enabled: bool,
@@ -136,29 +140,23 @@ pub fn expand_collapse_buttons(
 ) -> ExpandCollapse {
     let mut clicks = ExpandCollapse::default();
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let collapse = egui::Button::new(format!(
+            "{} Collapse all",
+            egui_phosphor::regular::CARET_DOUBLE_UP
+        ));
         if ui
-            .add_enabled(
-                enabled,
-                egui::Button::new(format!(
-                    "{} Collapse all",
-                    egui_phosphor::regular::CARET_DOUBLE_UP
-                ))
-                .small(),
-            )
+            .add_enabled(enabled, collapse)
             .on_hover_text(collapse_tooltip)
             .clicked()
         {
             clicks.collapse = true;
         }
+        let expand = egui::Button::new(format!(
+            "{} Expand all",
+            egui_phosphor::regular::CARET_DOUBLE_DOWN
+        ));
         if ui
-            .add_enabled(
-                enabled,
-                egui::Button::new(format!(
-                    "{} Expand all",
-                    egui_phosphor::regular::CARET_DOUBLE_DOWN
-                ))
-                .small(),
-            )
+            .add_enabled(enabled, expand)
             .on_hover_text(expand_tooltip)
             .clicked()
         {
@@ -179,11 +177,16 @@ pub fn toolbar_fits(ui: &egui::Ui, combined_width: f32) -> bool {
 }
 
 /// The fold toggle of a screen header (the Exercise picker, the Read tab's
-/// list, the Courses browser): a small caret button beside the page title
+/// list, the Courses browser): a caret button beside the page title
 /// that collapses the header block — title, description, toolbar — so the
 /// content below gets the whole viewport. Unfolded (the default) it offers
 /// to fold; folded, it is the only header left: a lone caret-down row that
 /// brings the rest back. Returns whether it was clicked.
+///
+/// A **regular** button, not a small one: the header's chrome chips
+/// (the theme selector, the nav toggle, the fullscreen toggle) are all
+/// `interact_size.y` tall, and a `.small()` caret beside them reads as
+/// a short sliver.
 pub fn header_fold_button(
     ui: &mut egui::Ui,
     folded: bool,
@@ -195,9 +198,12 @@ pub fn header_fold_button(
     } else {
         (egui_phosphor::regular::CARET_UP, fold_tooltip)
     };
-    ui.small_button(egui::RichText::new(glyph).size(15.0))
-        .on_hover_text(tooltip)
-        .clicked()
+    ui.add(
+        egui::Button::new(egui::RichText::new(glyph).size(15.0))
+            .min_size(egui::vec2(0.0, ui.spacing().interact_size.y)),
+    )
+    .on_hover_text(tooltip)
+    .clicked()
 }
 
 /// The fold toggle of a course card's **section** header (the lessons

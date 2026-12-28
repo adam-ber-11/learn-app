@@ -40,6 +40,7 @@ use super::dialogs;
 use super::math::{MathCache, MathImage};
 use super::screens::courses::{MergeDialog, RemoveDialog, RenameDialog};
 use super::theme::{self, Palette, ThemeId};
+use super::widgets;
 
 pub(crate) use super::screens::session::{ExerciseUi, FeedbackView};
 
@@ -817,11 +818,20 @@ impl LearnApp {
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                        if ui
-                            .small_button(RichText::new(egui_phosphor::regular::X).size(13.0))
-                            .on_hover_text("Dismiss")
-                            .clicked()
-                        {
+                        // The dismiss chip carries the banner's own color
+                        // family (a soft tint + the verdict-colored glyph),
+                        // so it reads as part of the notification instead
+                        // of a gray stranger bolted onto it.
+                        let chip = egui::Button::new(
+                            RichText::new(egui_phosphor::regular::X)
+                                .size(13.0)
+                                .color(color),
+                        )
+                        .fill(charts::mix(p.card_fill, color, 0.20))
+                        .stroke(Stroke::new(1.0, charts::mix(p.card_border, color, 0.55)));
+                        let resp = ui.add(chip);
+                        widgets::paint_button_tint(ui, &resp);
+                        if resp.clicked() {
                             dismissed = true;
                         }
                     });
@@ -993,7 +1003,10 @@ impl LearnApp {
             )
         };
         if ui
-            .small_button(RichText::new(glyph).size(15.0))
+            .add(
+                egui::Button::new(RichText::new(glyph).size(15.0))
+                    .min_size(egui::vec2(0.0, ui.spacing().interact_size.y)),
+            )
             .on_hover_text(tooltip)
             .clicked()
         {
@@ -1482,11 +1495,11 @@ impl eframe::App for LearnApp {
                             } else {
                                 "Hide the navigation column"
                             };
-                            if ui
-                                .small_button(RichText::new(glyph).size(15.0))
-                                .on_hover_text(tooltip)
-                                .clicked()
-                            {
+                            // A regular button: the theme selector beside
+                            // it is `interact_size.y` tall, and a small
+                            // chip reads as a sliver next to it.
+                            let btn = egui::Button::new(RichText::new(glyph).size(15.0));
+                            if ui.add(btn).on_hover_text(tooltip).clicked() {
                                 self.toggle_nav_hidden();
                             }
                         }
@@ -1585,13 +1598,22 @@ impl eframe::App for LearnApp {
                                 );
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                                if ui
-                                    .small_button(
-                                        RichText::new(egui_phosphor::regular::X).size(13.0),
-                                    )
-                                    .on_hover_text("Dismiss")
-                                    .clicked()
-                                {
+                                // Same chip vocabulary as the status
+                                // banner's dismiss: the banner's color
+                                // family, verdict-colored glyph.
+                                let chip = egui::Button::new(
+                                    RichText::new(egui_phosphor::regular::X)
+                                        .size(13.0)
+                                        .color(p.wrong),
+                                )
+                                .fill(charts::mix(p.card_fill, p.wrong, 0.20))
+                                .stroke(Stroke::new(
+                                    1.0,
+                                    charts::mix(p.card_border, p.wrong, 0.55),
+                                ));
+                                let resp = ui.add(chip);
+                                widgets::paint_button_tint(ui, &resp);
+                                if resp.clicked() {
                                     dismissed = true;
                                 }
                             });
