@@ -931,6 +931,40 @@ fn renders_the_progress_page_in_a_wide_window() {
     learn_core::fs::remove_file(&db).ok();
 }
 
+/// Mid-size window (the field-reported ~900px): the side-by-side bottom
+/// row must not overhang the window edge. Regression — the forecast card
+/// used to pin itself to the row's raw *remaining* width as its **inner**
+/// width, overhanging by the card chrome (30pt): the right border and the
+/// last forecast label clipped off the window.
+#[test]
+fn renders_the_progress_page_at_a_mid_width_window() {
+    one_harness_at_a_time!();
+    let courses = fixture_courses();
+    let db = temp_db("progress-mid");
+    seed(&courses, &db);
+    let app = app(courses, db.clone());
+    let mut harness: Harness<LearnApp> = Harness::builder()
+        .wgpu()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(904.0, 700.0))
+        .build_eframe(|_cc| app);
+
+    harness.state_mut().screen = Screen::Progress;
+    // Scroll so the stacked bottom row (the part with the overhang risk)
+    // is the visible part.
+    harness.hover_at(egui::pos2(450.0, 400.0));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -300.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    });
+    snapshot(&mut harness, "progress-mid");
+
+    learn_core::fs::remove_file(&db).ok();
+}
+
 /// The summary screen must have a way out: "New session" returns to the
 /// course picker. Regression — `done()` used to reset `self.phase` in place,
 /// but the `Phase::Done` it *returned* was assigned over it by

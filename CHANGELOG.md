@@ -50,6 +50,11 @@ All notable changes to this project are documented here. The format follows
 - **The result toast no longer doubles its phrasing** — "next review in
   in 27 minutes" reads "next review in 27 minutes" (`format_interval`
   already carries the "in …" part).
+- **The Progress page's Upcoming-reviews card no longer clips at mid-size
+  windows.** In the side-by-side streaks/forecast row the forecast card
+  was pinned to the row's raw *remaining* width as its inner width, so
+  the card's own chrome (30 pt) hung past the window edge — the right
+  border and the last day's label were cropped.
 
 ## [0.5.0] — 2026-12-28
 

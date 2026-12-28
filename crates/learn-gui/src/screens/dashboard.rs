@@ -388,7 +388,12 @@ fn render_progress(ui: &mut egui::Ui, data: &ProgressData, p: &Palette) {
                     LearnApp::pinned_card(p, streaks_w, ui, |ui| {
                         ui.vertical(|ui| streaks_card(ui));
                     });
-                    LearnApp::pinned_card(p, ui.available_width(), ui, |ui| {
+                    // The row's remaining space is the card's *outer*
+                    // width — pay the chrome before pinning, exactly like
+                    // the streaks card above (passing the raw remainder
+                    // overhangs the window edge by the card's borders).
+                    let forecast_w = (ui.available_width() - CARD_CHROME_W).max(0.0);
+                    LearnApp::pinned_card(p, forecast_w, ui, |ui| {
                         ui.vertical(|ui| forecast_card(ui));
                     });
                 });
