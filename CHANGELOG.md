@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The History card spans the window.** The sessions table's frame now
+  stretches to the bottom edge of the viewport (rows stay top-aligned
+  inside it), so a short session list no longer strands dead page below
+  the card — and the table's horizontal scrollbar sits at the card's
+  bottom edge, on screen even on a phone.
+- **A 360 pt phone regression.** Render baselines at the OnePlus Nord CE4
+  Lite's logical width (1080 device px at dpr 3): the picker's card
+  borders stay equidistant from the screen edge, the course list shrinks
+  to its courses instead of stranding a dead band above the buttons, and
+  the practice options card keeps its own title on screen.
+
 - **`grading.regex` — text matching can opt out of the regex reading**
   (FORMAT.md §5). `grading = { regex = false }` on `free_text` (newly also
   on `fill_blank`) compares every accepted candidate as a plain literal —
@@ -23,6 +34,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Phone cards keep their borders off the screen edge** (the 2026-12-28
+  field report: "the right border looks cropped"). Card frames are now
+  pinned to the measured inner width — exact-size badge chips used to
+  push a plain frame a few pt past the panel's inset, so the right border
+  hugged the edge while the left kept its margin. The central panel's
+  horizontal inset is a symmetric 14 pt (egui's default is 8), the dark
+  palettes' card borders carry more contrast, and the picker's course
+  list shrinks to its content; the practice options card reserves its
+  wrapped shape on phones so its title stays visible.
 - **The free_text answer key is readable.** The feedback card's "correct
   answer:" line and the exercise's "Show answer" aid show the primary
   candidate on the line and the remaining accepted forms under a collapsed
