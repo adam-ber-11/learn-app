@@ -436,6 +436,9 @@ impl LearnApp {
         // See the Courses tab: the scrollbar's gutter used to inset the
         // course cards right of the toolbar above; hidden, they keep the
         // full content width (wheel / touch / drag still scroll).
+        // The cards' pinned inner width (see the Courses tab): measured
+        // above the scroll area, where it is the panel's content width.
+        let card_inner_w = (ui.available_width() - 30.0).max(80.0);
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .scroll_bar_visibility(egui::containers::scroll_area::ScrollBarVisibility::AlwaysHidden)
@@ -443,8 +446,7 @@ impl LearnApp {
                 for info in groups {
                     let collapsed = self.read_collapsed.iter().any(|id| id == &info.id);
                     let read_count = info.lessons.iter().filter(|l| l.read).count();
-                    LearnApp::card(&p).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
+                    LearnApp::pinned_card(&p, card_inner_w, ui, |ui| {
                         // The caret is the only action, so the drop-down
                         // threshold stays low — but the text rows wrap
                         // either way: a long title or tag row used to

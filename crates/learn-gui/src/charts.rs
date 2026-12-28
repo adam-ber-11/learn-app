@@ -406,6 +406,18 @@ pub fn badge_wrapped(ui: &mut egui::Ui, text: &str, color: Color32, p: &Palette)
     // The badge's margins: 6pt left/right, 2/3pt top/bottom (see `badge`).
     let size = vec2(galley.rect.width() + 12.0, galley.rect.height() + 5.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    paint_badge(ui, rect, text, color, p, response)
+}
+
+/// Draw the chip inside its reserved rect and hand back the response.
+fn paint_badge(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    text: &str,
+    color: Color32,
+    p: &Palette,
+    response: egui::Response,
+) -> egui::Response {
     // Draw the badge inside the reserved rect: the child's available
     // width equals the measured width, so the label can't collapse.
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));

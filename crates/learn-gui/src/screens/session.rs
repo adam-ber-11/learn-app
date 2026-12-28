@@ -556,8 +556,17 @@ impl LearnApp {
         // both so the list's scroll area still leaves room for them.
         const BUTTONS_SIDE_BY_SIDE: f32 = 372.0;
         const BUTTON_ROW_RESERVE_WRAPPED: f32 = 100.0;
-        let options_reserve = if self.practice_open {
+        // The options card's content wraps onto extra rows at phone
+        // widths (the radio group folds), so reserve the taller shape
+        // there — otherwise the card's own scroll area clips its title
+        // and the user has to scroll before seeing what the card is.
+        let practice_reserve = if ui.available_width() < 600.0 {
+            PRACTICE_CARD_RESERVE + 60.0
+        } else {
             PRACTICE_CARD_RESERVE
+        };
+        let options_reserve = if self.practice_open {
+            practice_reserve
         } else {
             0.0
         };
@@ -568,8 +577,15 @@ impl LearnApp {
         };
         let bottom_reserve = buttons_reserve + options_reserve;
         let available = ui.available_height();
+        // The cards' pinned inner width (see the Courses tab): measured
+        // above the scroll area, where it is the panel's content width.
+        let card_inner_w = (ui.available_width() - 30.0).max(80.0);
         egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
+            // Shrinks to the courses: a one-course list must not reserve
+            // the whole cap and strand dead space between the card and
+            // the buttons below (the phone field report). Tall lists
+            // still cap at `max_height` and scroll.
+            .auto_shrink([false, true])
             // See the Courses tab: the scrollbar's gutter used to inset the
             // course cards right of the header above; hidden, they keep the
             // full content width (wheel / touch / drag still scroll).
@@ -583,8 +599,7 @@ impl LearnApp {
                 for (i, course) in self.courses.iter().enumerate() {
                     let (due_now, due_week) = due.get(&course.meta.id).copied().unwrap_or((0, 0));
                     let reads = lesson_reads.get(&course.meta.id).copied().unwrap_or(0);
-                    Self::card(&p).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
+                    Self::pinned_card(&p, card_inner_w, ui, |ui| {
                         // `horizontal` (Y-centered), not `horizontal_top`:
                         // the checkbox's rect is `interact_size.y` (30 pt)
                         // tall with the title text centred in it, so a
@@ -792,8 +807,18 @@ impl LearnApp {
                              weak spots before their due date.",
                         );
                         ui.add_space(8.0);
-                        ui.horizontal_wrapped(|ui| {
+                        // Narrow windows: the label sits on its own row so
+                        // the three options wrap as a unit — inline, "N
+                        // exercises" used to land alone on a second line
+                        // with nothing beside it (the phone field report).
+                        let radios_narrow = ui.available_width() < 360.0;
+                        if radios_narrow {
                             ui.weak("Goal:");
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            if !radios_narrow {
+                                ui.weak("Goal:");
+                            }
                             ui.radio_value(
                                 &mut self.practice_target,
                                 PracticeTarget::ClearWeak,

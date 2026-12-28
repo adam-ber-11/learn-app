@@ -400,10 +400,23 @@ impl LearnApp {
         // edge stopped short while the left stayed at the margin). Hidden,
         // the wheel / touch / drag still scroll, and the cards keep the
         // full content width.
+        // The cards' pinned inner width, measured here (above the scroll
+        // area) — inside it, `available_width()` is the content rect's,
+        // which runs past the panel's right inset. 30 = the card frame's
+        // chrome (28 margin + 2 stroke).
+        let card_inner_w = (ui.available_width() - 30.0).max(80.0);
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .scroll_bar_visibility(egui::containers::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, |ui| {
+                // Cap the list's content width at the viewport: the
+                // vertical area's content rect can run wider than the
+                // panel (its intrinsic width wins over `set_width` on
+                // the cards), and the cards' frames — sized to that
+                // content — spilled past the panel's right inset on
+                // phones (the 2026-12-28 field report's "cropped" right
+                // border).
+                ui.set_max_width(ui.available_width());
                 if matches.is_empty() {
                     ui.weak(if data.courses.is_empty() {
                         "No courses loaded — add one to the courses directory."
@@ -415,8 +428,7 @@ impl LearnApp {
                 for info in matches {
                     let expanded = self.expanded_courses.iter().any(|id| id == &info.id);
                     let s = &info.stats;
-                    LearnApp::card(&p).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
+                    LearnApp::pinned_card(&p, card_inner_w, ui, |ui| {
                         // The Exercise button, caret and trash share the
                         // row with the text column while the row fits
                         // both; below the threshold they drop onto their
@@ -707,7 +719,13 @@ fn exercise_table(
     // [`MAX_TABLE_HEIGHT`], and scrolls sideways on narrow windows.
     // `min_scrolled_height` keeps the area from collapsing when the table
     // sits low inside the course-list scroll area (see the const docs).
-    let content_h = (HEADER_H + ROW_H * info.rows.len() as f32).min(MAX_TABLE_HEIGHT);
+    // The vertical area's *bottom* is where the horizontal scrollbar
+    // lives: cap it at the distance to the viewport bottom so the
+    // sideways-scroll affordance stays on screen on phones, where the
+    // table's natural width exceeds the card by design (see
+    // `NATURAL_TABLE_WIDTH`). Wide windows keep the full cap.
+    let max_h = MAX_TABLE_HEIGHT.min((ui.available_height() - 8.0).max(120.0));
+    let content_h = (HEADER_H + ROW_H * info.rows.len() as f32).min(max_h);
     widgets::table_padding(ui, move |ui| {
         // Explicit salt: this nested scroll area would otherwise clash with
         // the course-list scroll area enclosing it (egui id-clash panic).
@@ -715,7 +733,7 @@ fn exercise_table(
             .id_salt(format!("ex-scroll-{}", info.id))
             .auto_shrink([false, true])
             .min_scrolled_height(content_h)
-            .max_height(MAX_TABLE_HEIGHT)
+            .max_height(max_h)
             .hscroll(true)
             .show(ui, |ui| {
                 // The grid measures against the width handed to it, so

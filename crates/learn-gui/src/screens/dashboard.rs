@@ -186,11 +186,7 @@ fn render_progress(ui: &mut egui::Ui, data: &ProgressData, p: &Palette) {
             // ---- course cards
             for card in &data.cards {
                 let s = &card.stats;
-                LearnApp::card(p).show(ui, |ui| {
-                    // `set_width` on the frame's child sizes the card's
-                    // *inner* width — the frame adds its margins/stroke
-                    // on top, so subtract the chrome for a full-width card.
-                    ui.set_width(row_room - CARD_CHROME_W);
+                LearnApp::pinned_card(p, row_room - CARD_CHROME_W, ui, |ui| {
                     // Wrapped, not `horizontal_top`: on narrow windows the
                     // forecast column drops below the meta column instead
                     // of widening the whole scroll content (which would
@@ -291,8 +287,7 @@ fn render_progress(ui: &mut egui::Ui, data: &ProgressData, p: &Palette) {
             }
 
             // ---- activity heatmap (own full-width row)
-            LearnApp::card(p).show(ui, |ui| {
-                ui.set_width(row_room - CARD_CHROME_W);
+            LearnApp::pinned_card(p, row_room - CARD_CHROME_W, ui, |ui| {
                 ui.vertical(|ui| {
                     section_title(ui, egui_phosphor::regular::CHART_BAR, "Activity", p);
                     ui.add_space(8.0);
@@ -371,13 +366,11 @@ fn render_progress(ui: &mut egui::Ui, data: &ProgressData, p: &Palette) {
 
             let row_w = row_room;
             if row_w < STACK_BELOW {
-                LearnApp::card(p).show(ui, |ui| {
-                    ui.set_width(row_room - CARD_CHROME_W);
+                LearnApp::pinned_card(p, row_room - CARD_CHROME_W, ui, |ui| {
                     ui.vertical(|ui| streaks_card(ui));
                 });
                 ui.add_space(row_gap);
-                LearnApp::card(p).show(ui, |ui| {
-                    ui.set_width(row_room - CARD_CHROME_W);
+                LearnApp::pinned_card(p, row_room - CARD_CHROME_W, ui, |ui| {
                     ui.vertical(|ui| forecast_card(ui));
                 });
             } else {
@@ -392,12 +385,10 @@ fn render_progress(ui: &mut egui::Ui, data: &ProgressData, p: &Palette) {
                     (((row_w - row_gap) * STREAKS_SHARE).clamp(310.0, 450.0)) - CARD_CHROME_W;
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = row_gap; // the row budgets exactly one gap
-                    LearnApp::card(p).show(ui, |ui| {
-                        ui.set_width(streaks_w);
+                    LearnApp::pinned_card(p, streaks_w, ui, |ui| {
                         ui.vertical(|ui| streaks_card(ui));
                     });
-                    LearnApp::card(p).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
+                    LearnApp::pinned_card(p, ui.available_width(), ui, |ui| {
                         ui.vertical(|ui| forecast_card(ui));
                     });
                 });
