@@ -21,12 +21,11 @@ use super::super::widgets;
 /// rows) keeps the column honest; the label truncates as a safety net.
 const ID_COL_W: f32 = 68.0;
 
-/// Upper bound for the table's vertical scroll area (header + ~10 rows).
-/// Without it a long session list grows past the panel — and the
-/// horizontal scrollbar (which sits at the scroll area's bottom) drops
-/// below the fold, hiding the Id / action columns on narrow windows.
-/// The area still shrinks to short lists (`auto_shrink`).
-const MAX_HISTORY_HEIGHT: f32 = 40.0 + 10.0 * 34.0;
+/// The card frame's inner margins (14 pt per side) — the history card
+/// is stretched to the window's remaining height (see
+/// [`LearnApp::history_screen`]), so its inner content height is the
+/// frame height minus this chrome.
+const CARD_CHROME_H: f32 = 28.0;
 
 /// Minimum width the table's content reserves before it scrolls sideways.
 /// The Courses column truncates at 32 chars (+ "+N") and the id at 8, so
@@ -72,9 +71,15 @@ impl LearnApp {
         // `del` collects the row action; applied after the render so the
         // repository borrow doesn't overlap the table's.
         let mut del: Option<(String, bool)> = None;
-        // The card border frames the table; the scroll area shrinks to the
-        // rows and scrolls internally once they overflow the panel.
+        // The card border frames the table *and spans the window's
+        // remaining height* (the 2026-12-28 field-report bonus): a short
+        // session list must not strand dead page below the frame. The
+        // table's scroll area still shrinks to the rows inside the
+        // stretched card, and its horizontal scrollbar sits at the
+        // card's bottom edge — on screen even on narrow windows.
+        let card_h = ui.available_height();
         Self::card(&p).show(ui, |ui| {
+            ui.set_height((card_h - CARD_CHROME_H).max(64.0));
             widgets::table_padding(ui, |ui| Self::history_table(ui, &rows, &mut del));
         });
 
@@ -106,12 +111,18 @@ impl LearnApp {
     ///   reserves [`MIN_TABLE_WIDTH`] so the action cluster never
     ///   overflows leftwards over the id column.
     ///
+    /// The enclosing card is stretched to the window height (see
+    /// [`LearnApp::history_screen`]), so the scroll area's cap is the
+    /// card's inner height: long lists scroll inside the stretched card
+    /// and the horizontal scrollbar stays at its bottom edge.
+    ///
     /// `del` collects the row action; the caller applies it after the
     /// render so the repository borrow doesn't overlap the table's.
     fn history_table(ui: &mut egui::Ui, rows: &[SessionRow], del: &mut Option<(String, bool)>) {
+        let cap = ui.available_height().max(96.0);
         egui::ScrollArea::vertical()
             .auto_shrink([false, true])
-            .max_height(MAX_HISTORY_HEIGHT)
+            .max_height(cap)
             .hscroll(true)
             .show(ui, |ui| {
                 // Reserve the table's natural width: on narrow windows the
